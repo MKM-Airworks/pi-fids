@@ -103,7 +103,13 @@ def sync_once(store, source, airport, display_id, token=None):
             try:
                 store.asset(airport, digest)
             except ValueError:
-                images[digest] = fetch('/asset', {'airport':airport, 'displayId':display_id, 'id':digest}, 2*1024*1024)
+                body = fetch('/asset', {'airport':airport, 'displayId':display_id, 'id':digest}, 2*1024*1024)
+                if hashlib.sha256(body).hexdigest() != digest:
+                    raise ValueError('Image integrity failure')
+                # Keep verified download progress even if a later image times out.
+                # Publication stays atomic in accept(), so the visible snapshot is unchanged.
+                store.upload_asset({'airport':airport,'name':digest+'.png',
+                                    'body':base64.b64encode(body).decode()})
     if clock_delta is not None:state['clock']['utcNow']=datetime.fromtimestamp(time.time()+clock_delta,timezone.utc).isoformat()
     store.accept(airport, display_id, state, control, images)
     store.last_sync_monotonic=time.monotonic()
@@ -112,6 +118,11 @@ def sync_once(store, source, airport, display_id, token=None):
 
 def receiver_handler(store):
     class ReadOnlyHandler(handler(store)):
+        def setup(self):
+            super().setup()
+            # Abandoned browser connections must not retain worker threads forever.
+            self.connection.settimeout(15)
+
         def do_POST(self):
             self.send(403, {'error':'Display receiver is read-only'})
 
