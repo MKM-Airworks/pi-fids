@@ -88,5 +88,15 @@ class ReceiverTests(unittest.TestCase):
                     self.assertIn(b'root.DisplayRecovery=api',response.read())
                 with urlopen(base+'/display') as response:
                     self.assertIn(b'/static/display-recovery.js',response.read())
+                from http.client import HTTPConnection
+                connection=HTTPConnection('127.0.0.1',server.server_port,timeout=3)
+                try:
+                    connection.request('GET','/api/receiver-status')
+                    connection.getresponse().read();socket=connection.sock
+                    connection.request('GET','/api/receiver-status')
+                    connection.getresponse().read()
+                    self.assertIsNotNone(socket)
+                    self.assertIs(connection.sock,socket)
+                finally:connection.close()
             finally:
                 server.shutdown();server.server_close();thread.join()

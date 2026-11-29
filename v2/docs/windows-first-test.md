@@ -89,7 +89,9 @@ loop triggers a page reload after 45 seconds.
 The receiver retains each verified image as download progress without changing
 the published snapshot until all required images are ready. Its existing
 5-second upstream retry continues. Abandoned local HTTP sockets expire after
-15 seconds. This recovers transient I/O failures; a powered-off PC or a browser
+15 seconds. The receiver uses HTTP/1.1 keep-alive so repeated local browser
+requests can reuse a connection instead of accumulating short-lived sockets.
+This recovers transient I/O failures; a powered-off PC or a browser
 process crash is still handled by deployment/startup mechanisms, not this loop.
 
 Validation: `node --test v2/tests/*.test.cjs` includes stalled headers, stalled
