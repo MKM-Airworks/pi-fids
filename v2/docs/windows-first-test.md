@@ -74,3 +74,25 @@ is retained; deletion does not remotely wipe the display. Profiles and flight
 data are preserved. 43 Python tests passed; live Windows receiver image retrieval
 and management list UI verified. Actual disappearance of visible flicker needs
 user observation on the physical display.
+
+## Display recovery after transient failures (2026-11-29)
+
+Display GETs include an 8-second deadline covering headers and body, with one
+immediate retry. A single update cycle is capped at 45 seconds, and another
+cycle starts 5 seconds after completion or failure. Pending cycles do not
+overlap. The last complete state, control and verified images remain visible
+until an entire replacement is ready. Restoring a browser cache cannot prevent
+polling from starting; a stalled cache is bypassed. Shell fetches fall back to
+cache after 5 seconds, and an initial script load that never starts the display
+loop triggers a page reload after 45 seconds.
+
+The receiver retains each verified image as download progress without changing
+the published snapshot until all required images are ready. Its existing
+5-second upstream retry continues. Abandoned local HTTP sockets expire after
+15 seconds. This recovers transient I/O failures; a powered-off PC or a browser
+process crash is still handled by deployment/startup mechanisms, not this loop.
+
+Validation: `node --test v2/tests/*.test.cjs` includes stalled headers, stalled
+bodies, failed first refresh, no overlapping cycles, partial image failure and
+corrupt-cache recovery. `test_receiver.py` checks partial download reuse and
+atomic publication after a subsequent retry.
