@@ -118,6 +118,8 @@ def sync_once(store, source, airport, display_id, token=None):
 
 def receiver_handler(store):
     class ReadOnlyHandler(handler(store)):
+        protocol_version = "HTTP/1.1"
+
         def setup(self):
             super().setup()
             # Abandoned browser connections must not retain worker threads forever.

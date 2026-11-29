@@ -84,6 +84,7 @@ class ReceiverTests(unittest.TestCase):
                 base='http://127.0.0.1:'+str(server.server_port)
                 with urlopen(base+'/static/display-recovery.js') as response:
                     self.assertEqual(response.status,200)
+                    self.assertEqual(response.version,11)
                     self.assertIn(b'root.DisplayRecovery=api',response.read())
                 with urlopen(base+'/display') as response:
                     self.assertIn(b'/static/display-recovery.js',response.read())
