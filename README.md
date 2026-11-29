@@ -30,9 +30,9 @@ Flight boards, airline logos, counter/gate signage, registered terminal manageme
 
 **Preview: end-to-end installation and restart acceptance on a new PC remain to be completed.** Do not install over the existing working trial environment. Windows distribution uses ZIP setup; the previous unsigned installer EXE has been retired.
 
-端末専用接続ファイル・認証情報・運用DBは配布物やGitへ含めません。MKM Flight Webの利用権限・接続設定は別途必要です。
+端末専用接続ファイル・運用認証情報・運用DBは公開配布物やGitへ含めません。設置担当者向けの非公開Windows管理PC用ZIPだけに、別途指定した初期管理者情報を組み込めます。ファイル名の `-private-` と `INITIAL-LOGIN.html` を確認し、公開版と区別して保管します。MKM Flight Webの利用権限・接続設定は別途必要です。
 
-Terminal credentials and operational databases are excluded from distribution and Git. MKM Flight Web permissions and connection settings are separate.
+Terminal credentials, operational secrets and databases are excluded from public distributions and Git. A separately built private Windows manager kit can provision an initial administrator from a private input file. Keep kits marked `-private-` separate from public downloads and read `INITIAL-LOGIN.html`. MKM Flight Web permissions and connection settings are separate.
 
 ## ブランチ / Branches
 

@@ -13,7 +13,7 @@ $root=Join-Path $env:LOCALAPPDATA 'MKM\PiFidsManager'
 if($LASTEXITCODE -ne 0){throw 'Airport or timezone is invalid'}
 if($CheckOnly){exit 0}
 if(Test-Path "$root\data\site.json"){throw 'Manager is already installed. Existing airport and data are preserved.'}
-foreach($port in @(8800,8805)){if(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue){throw "Port $port is occupied. Existing management service is preserved."}}
+foreach($port in @(8800,8805,8801)){if(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue){throw "Port $port is occupied. Existing management service is preserved."}}
 foreach($name in @('MKM-PiFidsManager-Service','MKM-PiFidsManager-Screen')){if(Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue){throw "Task already exists: $name"}}
 New-Item -ItemType Directory -Path "$root\data" -Force | Out-Null
 $user=$identity.Name
@@ -28,6 +28,10 @@ if($LASTEXITCODE -ne 0){throw 'Could not initialize management data'}
 if($LASTEXITCODE -ne 0){throw 'Could not back up Windows Time'}
 Get-CimInstance Win32_Service -Filter "Name='W32Time'" | Select-Object StartMode,State | ConvertTo-Json | Set-Content "$root\data\time-service-before.json"
 Set-Service W32Time -StartupType Automatic
+& sc.exe triggerinfo W32Time delete | Out-Null
+if($LASTEXITCODE -ne 0){throw 'Could not configure standalone time service triggers'}
+& sc.exe config W32Time start= auto | Out-Null
+if($LASTEXITCODE -ne 0){throw 'Could not configure immediate time service startup'}
 Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters' Type 'NoSync'
 Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\TimeProviders\NtpServer' Enabled 1
 Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Config' AnnounceFlags 5
@@ -46,6 +50,6 @@ foreach($entry in @(@('Pi-FIDS Management','Open-Manager.ps1'),@('Pi-FIDS Add Di
  $link=$shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) ($entry[0]+'.lnk')))
  $link.TargetPath='powershell.exe';$link.Arguments='-NoProfile -ExecutionPolicy Bypass -File "'+$root+'\'+$entry[1]+'"';$link.Save()
 }
-Start-ScheduledTask -TaskName 'MKM-PiFidsManager-Service'
+& "$PSScriptRoot\Install-ClockHelper.ps1" -ManagerRoot $root
 Start-ScheduledTask -TaskName 'MKM-PiFidsManager-Screen'
 Write-Host 'Management setup complete. Verify LAN, time and terminal registration before installation acceptance.'
