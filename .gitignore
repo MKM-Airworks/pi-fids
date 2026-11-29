@@ -13,3 +13,8 @@ service_account.json
 *.key
 *.pem
 .env
+
+# Private installation inputs and credential-bearing distribution artifacts
+initial-admin.local.json
+INITIAL-LOGIN.html
+*-private-win-x64.zip
