@@ -90,3 +90,5 @@ button[data-action-busy=true]::before{content:'';display:inline-block;width:12px
 .localized-calendar-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:1rem}
 
 .manager-identity{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px;margin-bottom:18px;border:1px solid #bccbd8;border-left:6px solid #64748b;border-radius:8px;background:#f1f5f9;color:#25384b;overflow-wrap:anywhere}.manager-identity.primary{border-left-color:#16824b;background:#ecf8f0}.manager-identity.primary strong{color:#126b3d}.manager-identity.standby{border-left-color:#2176b5;background:#edf5fd}.manager-identity.standby strong{color:#165f95}.manager-identity small{color:#536679;margin-left:auto}.manager-identity-source{font-size:.9rem}
+
+.remote-support-card{margin-top:28px;border-top:1px solid #d7e3ed;padding-top:24px}.remote-connected{color:#16824b;font-weight:700}#remoteSupportMessage{min-height:1.4em}

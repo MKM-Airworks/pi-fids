@@ -9,6 +9,7 @@ from .downloads import display_packages, serve_display_download
 from .seasonal_editor import SeasonalEditor
 from .seasonal_csv import template as seasonal_csv_template
 from .store import DraftConflict
+from . import remote_support
 from .security import validate_source
 from .manager_identity import banner as manager_identity_banner, identity as manager_identity
 
@@ -81,6 +82,9 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
                     return self.send(400,{'error':str(error)})
             if path in ('/api/terminal-connections','/api/assets/catalog','/api/users','/api/audit','/api/audit-settings','/api/clock','/api/backups','/api/backups/download','/backup-guide') and identity['role']!='admin':
                 return self.send(403,{'error':'Administrator access required'})
+            if path=='/api/remote-support':
+                if identity['role']!='admin':return self.send(403,{'error':'Administrator access required'})
+                return self.send(200,remote_support.status())
             if path in ('/api/backups','/api/backups/download'):
                 try:
                     if path=='/api/backups':return self.send(200,backups.status())
@@ -190,6 +194,10 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
                 if json.loads(body).get('airport') != security.config()['airport']:
                     return self.send(403, {'error':'Airport access denied'})
                 data=json.loads(body)
+                if self.path=='/api/remote-support/reconnect':
+                    result=remote_support.reconnect()
+                    with store.as_actor(identity):store.record_audit(security.config()['airport'],'remote-support.reconnect','tailscale',None,{'action':'resume-enrolled-node'})
+                    return self.send(200,result)
                 with store.as_actor(identity):
                     if self.path in ('/api/seasonal/preview','/api/seasonal/save'):
                         try:

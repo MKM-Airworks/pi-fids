@@ -241,5 +241,24 @@ class LanTests(unittest.TestCase):
         self.assertEqual(self.store.read('ROR'),before)
 
 
+    def test_remote_support_requires_admin_and_audits_reconnection(self):
+        from unittest.mock import patch
+        self.denied(401,self.manager,'/api/remote-support')
+        with self.request(self.manager,'/api/login',{'username':'test','password':'synthetic-test-password'}) as response:
+            headers={'Cookie':response.headers['Set-Cookie'].split(';')[0]}
+        with patch('pifids.remote_support.status',return_value={'state':'not-installed'}):
+            with self.request(self.manager,'/api/remote-support',headers=headers) as response:
+                self.assertEqual(json.load(response)['state'],'not-installed')
+        with patch.object(self.security,'identity',return_value={'username':'operator','role':'operator'}),patch('pifids.remote_support.reconnect') as launch:
+            self.denied(403,self.manager,'/api/remote-support',headers=headers)
+            self.denied(403,self.manager,'/api/remote-support/reconnect',{'airport':'ROR'},headers)
+            launch.assert_not_called()
+        with patch('pifids.remote_support.reconnect',return_value={'state':'connected'}):
+            self.denied(403,self.manager,'/api/remote-support/reconnect',{'airport':'ROR'},{**headers,'Origin':'http://untrusted.example'})
+            with self.request(self.manager,'/api/remote-support/reconnect',{'airport':'ROR'},headers) as response:
+                self.assertEqual(json.load(response)['state'],'connected')
+        self.assertIn('remote-support.reconnect',str(self.store.audit_records('ROR')))
+
+
 if __name__ == '__main__':
     unittest.main()
