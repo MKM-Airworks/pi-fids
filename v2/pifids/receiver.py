@@ -19,6 +19,18 @@ from . import signage_config, airline_names, board_config, clock_sync, airport_n
 
 
 class ReceiverStore(Store):
+    def __init__(self, path):
+        super().__init__(path)
+        with self.connect() as db:
+            db.execute('CREATE TABLE IF NOT EXISTS received_manager_identity (airport TEXT PRIMARY KEY, value TEXT NOT NULL)')
+
+    def read(self, airport):
+        result=super().read(airport)
+        with self.connect() as db:
+            row=db.execute('SELECT value FROM received_manager_identity WHERE airport=?',(airport,)).fetchone()
+        if row:result['managerIdentity']=json.loads(row[0])
+        return result
+
     def connection_status(self):
         last=getattr(self,'last_sync_monotonic',None)
         age=None if last is None else max(0,time.monotonic()-last)
@@ -44,6 +56,11 @@ class ReceiverStore(Store):
         directory=airport_names.validate(state.get('airportNames',{}))
         clock=state.get('clock')
         if clock is not None:clock_sync.validate(clock)
+        identity=state.get('managerIdentity')
+        if identity is not None:
+            if not isinstance(identity,dict) or identity.get('role') not in ('primary','standby','unassigned') or not isinstance(identity.get('host'),str) or not 1<=len(identity['host'])<=255:
+                raise ValueError('Invalid manager identity')
+            identity={'role':identity['role'],'host':identity['host']}
         timing = retention(control)
         board = board_config.validate(control.get('board'))
         signage = signage_config.validate(control.get('signage'))
@@ -68,6 +85,8 @@ class ReceiverStore(Store):
             if state['version'] < old or (previous and control['version'] < previous[0]):
                 raise ValueError('Older publication rejected')
             if clock is not None:clock_sync.accept(db,clock)
+            if identity is None:db.execute('DELETE FROM received_manager_identity WHERE airport=?',(airport,))
+            else:db.execute('INSERT OR REPLACE INTO received_manager_identity VALUES (?,?)',(airport,json.dumps(identity)))
             airport_names.write(db,airport,directory)
             airline_names.write(db,airport,airlines)
             board_config.write(db,airport,display_id,board)

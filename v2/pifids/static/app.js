@@ -53,6 +53,7 @@ function portraitBoard(rows){
 function updateConnectionStatus(){
  const node=$('connectionStatus');if(!node)return;
  node.textContent=offline?'Off-Line':'On-Line';node.className=offline?'off-line':'on-line';
+ const identity=$('sourceManager'),info=state?.managerIdentity;if(identity){identity.textContent=info?(({primary:'Primary',standby:'Standby',unassigned:'Manager'})[info.role]||'Manager')+'  '+info.host:'';identity.className=offline?'source-manager offline':'source-manager online';}
  node.title=offline?'管理PCとの通信停止・保存済みデータを表示中':'管理PCから正常に受信中';
 }
 function render(){

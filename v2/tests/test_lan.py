@@ -212,9 +212,6 @@ class LanTests(unittest.TestCase):
             self.assertEqual(json.load(response)['source'],self.source)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
     def test_all_manager_scripts_are_served_and_csv_preview_is_read_only(self):
         import re
         with self.request(self.manager,'/api/login',{'username':'test','password':'synthetic-test-password'}) as response:
@@ -223,6 +220,15 @@ if __name__ == '__main__':
         with self.request(self.manager,'/',headers=headers) as response:html=response.read().decode()
         scripts=re.findall(r'<script[^>]+src="([^"]+)"',html)
         self.assertIn('/static/seasonal-csv.js',scripts)
+        self.assertIn('/static/manager-controls.js',scripts)
+        self.assertNotIn('開発用・試験情報のみ',html)
+        self.assertIn('manager-identity',html)
+        identity_path=self.path/'manager-identity.json'
+        identity_path.write_text(json.dumps({'role':'standby'}))
+        with self.request(self.manager,'/',headers=headers) as response:
+            configured=response.read().decode()
+        self.assertIn('manager-identity standby',configured)
+        self.assertIn('従系',configured)
         for path in scripts:
             with self.subTest(path=path),self.request(self.manager,path,headers=headers) as response:
                 self.assertEqual(response.status,200)
@@ -233,3 +239,7 @@ if __name__ == '__main__':
         with self.request(self.manager,'/api/schedules/csv/preview',{'airport':'ROR','csv':CSV,'serviceDate':'2026-10-05','expectedDraftRevision':before['draftRevision']},headers) as response:
             self.assertEqual(json.load(response)['scheduleCount'],2)
         self.assertEqual(self.store.read('ROR'),before)
+
+
+if __name__ == '__main__':
+    unittest.main()

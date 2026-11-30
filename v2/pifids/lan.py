@@ -10,6 +10,7 @@ from .seasonal_editor import SeasonalEditor
 from .seasonal_csv import template as seasonal_csv_template
 from .store import DraftConflict
 from .security import validate_source
+from .manager_identity import banner as manager_identity_banner, identity as manager_identity
 
 
 def manager_handler(store, security, upstream=None, os_clock=None, terminal_security=None, terminal_source=""):
@@ -47,6 +48,7 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
             identity=security.identity(self.headers)
             if path == '/':
                 html=(ROOT/'templates/manager.html').read_text(encoding='utf-8')
+                html=html.replace('<!-- manager-identity -->',manager_identity_banner(store.path,terminal_source),1)
                 style='<link rel="stylesheet" href="/static/manager.css">'
                 html=html.replace(style,style+'<link rel="stylesheet" href="/static/seasonal.css">',1)
                 html=html.replace('<h2>便の管理</h2>','<h2>当日便の管理</h2>',1)
@@ -257,6 +259,7 @@ def feed_handler(store, security, download_directory=None):
                 return self.send(403, {'error':'Terminal identity mismatch'})
             try:
                 feed = store.feed(airport, display_id)
+                feed['managerIdentity'] = manager_identity(store.path)
                 if url.path == '/api/feed':
                     return self.send(200, feed)
                 digest = query.get('id', [''])[0]
