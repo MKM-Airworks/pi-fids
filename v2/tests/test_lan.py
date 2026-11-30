@@ -214,3 +214,22 @@ class LanTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+    def test_all_manager_scripts_are_served_and_csv_preview_is_read_only(self):
+        import re
+        with self.request(self.manager,'/api/login',{'username':'test','password':'synthetic-test-password'}) as response:
+            cookie=response.headers['Set-Cookie'].split(';')[0]
+        headers={'Cookie':cookie}
+        with self.request(self.manager,'/',headers=headers) as response:html=response.read().decode()
+        scripts=re.findall(r'<script[^>]+src="([^"]+)"',html)
+        self.assertIn('/static/seasonal-csv.js',scripts)
+        for path in scripts:
+            with self.subTest(path=path),self.request(self.manager,path,headers=headers) as response:
+                self.assertEqual(response.status,200)
+                self.assertTrue(response.headers.get_content_type() in ('text/javascript','application/javascript'))
+                self.assertTrue(response.read())
+        from test_seasonal_csv import CSV
+        before=self.store.read('ROR')
+        with self.request(self.manager,'/api/schedules/csv/preview',{'airport':'ROR','csv':CSV,'serviceDate':'2026-10-05','expectedDraftRevision':before['draftRevision']},headers) as response:
+            self.assertEqual(json.load(response)['scheduleCount'],2)
+        self.assertEqual(self.store.read('ROR'),before)
