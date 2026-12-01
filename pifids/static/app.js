@@ -53,6 +53,7 @@ function portraitBoard(rows){
 function updateConnectionStatus(){
  const node=$('connectionStatus');if(!node)return;
  node.textContent=offline?'Off-Line':'On-Line';node.className=offline?'off-line':'on-line';
+ const identity=$('sourceManager'),info=state?.managerIdentity;if(identity){identity.textContent=info?(({primary:'Primary',standby:'Standby',unassigned:'Manager'})[info.role]||'Manager')+'  '+info.host:'';identity.className=offline?'source-manager offline':'source-manager online';}
  node.title=offline?'管理PCとの通信停止・保存済みデータを表示中':'管理PCから正常に受信中';
 }
 function render(){
@@ -112,7 +113,7 @@ function editFlight(flight){
  selected=[...(flight.languages||[])];for(const [index,box]of [...$('languages').querySelectorAll('input')].entries())box.checked=selected.includes(Object.keys(names)[index]);
  $('languageOrder').textContent=selected.map(x=>names[x]).join(' → ');render();$('flightForm').scrollIntoView({behavior:'smooth',block:'start'});
 }
-async function refresh(){try{if(manager){const sessionResponse=await fetch('/api/session');if(!sessionResponse.ok)throw Error('Could not load session');const session=await sessionResponse.json();if(!session.authenticated){location.replace('/login');return;}if(JSON.stringify(session.user)!==JSON.stringify(managerSession?.user)){managerSession=session;window.managerSession=session;window.dispatchEvent(new Event('managersessionchange'));managerPage();}}const a=manager?$('airport').value:airport;const response=await fetch('/api/state?airport='+encodeURIComponent(a));if(!response.ok)throw Error(mt('取得失敗'));const next=await response.json();if(!manager){const control=await fetch('/api/display?airport='+encodeURIComponent(a)+'&displayId='+encodeURIComponent(displayId));if(!control.ok)throw Error('表示指示の取得失敗');const nextControl=await control.json();const contentChanged=JSON.stringify([nextControl,next.flights,next.airportNames,next.airlineNames])!==JSON.stringify([displayConfig,state?.flights,state?.airportNames,state?.airlineNames]);if(contentChanged){const nextUrls=await prepareAssets(nextControl,false,next.flights,next.airlineNames);const previousUrls=assetUrls;assetUrls=nextUrls;displayConfig=nextControl;lastDisplayRenderKey=null;setTimeout(()=>{for(const url of Object.values(previousUrls))URL.revokeObjectURL(url);},1000);}displayConfig=nextControl;}state=next;if(manager)window.installationTimezone=next.timezone;BoardPolicy.configureTimezone(next.timezone||'Asia/Tokyo');setClock(next.clock);lastSuccess=new Date();offline=false;if(!manager){const health=await fetch('/api/receiver-status',{cache:'no-store'});if(health.ok)offline=!(await health.json()).online;else if(health.status!==404)offline=true;updateConnectionStatus();}if(!manager){try{localStorage.setItem(settingsKey+':snapshot',JSON.stringify({state,displayConfig,lastSuccess:lastSuccess.toISOString()}));}catch{}}render();if(manager){$('displayLink').href='/display?airport='+a;refreshAirportCodes();refreshAirlineCodes();await refreshAssets(a);await refreshRegistry(a);await refreshUpstream(a);if(managerSession?.user?.role==='admin')await refreshClock();}}catch(error){offline=true;if(!manager)updateConnectionStatus();$(manager?'message':'status').textContent=(manager?'Update stopped: '+error.message:'更新停止：'+error.message+'（最後の表示を保持）');}}
+async function refresh(){if(!manager)return;try{if(manager){const sessionResponse=await fetch('/api/session');if(!sessionResponse.ok)throw Error('Could not load session');const session=await sessionResponse.json();if(!session.authenticated){location.replace('/login');return;}if(JSON.stringify(session.user)!==JSON.stringify(managerSession?.user)){managerSession=session;window.managerSession=session;window.dispatchEvent(new Event('managersessionchange'));managerPage();}}const a=manager?$('airport').value:airport;const response=await fetch('/api/state?airport='+encodeURIComponent(a));if(!response.ok)throw Error(mt('取得失敗'));const next=await response.json();if(!manager){const control=await fetch('/api/display?airport='+encodeURIComponent(a)+'&displayId='+encodeURIComponent(displayId));if(!control.ok)throw Error('表示指示の取得失敗');const nextControl=await control.json();const contentChanged=JSON.stringify([nextControl,next.flights,next.airportNames,next.airlineNames])!==JSON.stringify([displayConfig,state?.flights,state?.airportNames,state?.airlineNames]);if(contentChanged){const nextUrls=await prepareAssets(nextControl,false,next.flights,next.airlineNames);const previousUrls=assetUrls;assetUrls=nextUrls;displayConfig=nextControl;lastDisplayRenderKey=null;setTimeout(()=>{for(const url of Object.values(previousUrls))URL.revokeObjectURL(url);},1000);}displayConfig=nextControl;}state=next;if(manager)window.installationTimezone=next.timezone;BoardPolicy.configureTimezone(next.timezone||'Asia/Tokyo');setClock(next.clock);lastSuccess=new Date();offline=false;if(!manager){const health=await fetch('/api/receiver-status',{cache:'no-store'});if(health.ok)offline=!(await health.json()).online;else if(health.status!==404)offline=true;updateConnectionStatus();}if(!manager){try{localStorage.setItem(settingsKey+':snapshot',JSON.stringify({state,displayConfig,lastSuccess:lastSuccess.toISOString()}));}catch{}}render();if(manager){$('displayLink').href='/display?airport='+a;refreshAirportCodes();refreshAirlineCodes();await refreshAssets(a);await refreshRegistry(a);await refreshUpstream(a);if(managerSession?.user?.role==='admin')await refreshClock();}}catch(error){offline=true;if(!manager)updateConnectionStatus();$(manager?'message':'status').textContent=(manager?'Update stopped: '+error.message:'更新停止：'+error.message+'（最後の表示を保持）');}}
 async function post(path,data){const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw Error(result.error);await refresh();return result;}
 if(manager){$('openFlightEditor').onclick=()=>{resetEditor();$('flightEditor').open=true;$('flightEditor').scrollIntoView({behavior:'smooth',block:'start'});};for(const [code,name]of Object.entries(names)){const label=document.createElement('label');const box=document.createElement('input');box.type='checkbox';box.onchange=()=>{selected=selected.filter(x=>x!==code);if(box.checked)selected.push(code);$('languageOrder').textContent=selected.map(x=>names[x]).join(' → ');};label.append(box,document.createTextNode(name));$('languages').append(label);}$('airport').onchange=()=>{resetEditor();pendingDelete=null;refresh();};$('cancelEdit').onclick=resetEditor;$('flightForm').onsubmit=async event=>{event.preventDefault();try{const data=Object.fromEntries(new FormData(event.target));await post(editing?'/api/flights/update':'/api/flights',{...data,airport:$('airport').value,languages:selected,...(editing||{})});resetEditor();$('message').textContent=mt('下書きを保存しました。公開すると表示に反映されます。');}catch(error){$('message').textContent=error.message;}};$('publish').onclick=async()=>{try{await post('/api/publish',{airport:$('airport').value});$('message').textContent=mt('公開しました。');}catch(error){$('message').textContent=error.message;}};}else{for(const [code,name]of Object.entries(names)){const option=document.createElement('option');option.value=code;option.textContent=name;$('defaultLanguage').append(option);}$('defaultLanguage').value=settings.language;$('interval').value=settings.interval;$('logoUrl').value=settings.logo;$('rowsPerPage').value=settings.rows;$('boardDirection').value=settings.direction;function logo(){const image=$('airportLogo');image.hidden=!settings.logo;image.src=settings.logo;image.onerror=()=>image.hidden=true;}logo();$('saveSettings').onclick=()=>{const interval=Number($('interval').value);if(!Number.isFinite(interval)||interval<3||interval>60)return;const raw=$('logoUrl').value.trim();if(raw){try{const url=new URL(raw);if(!['http:','https:'].includes(url.protocol))return;}catch{return;}}const rows=Number($('rowsPerPage').value);if(!Number.isInteger(rows)||rows<4||rows>16)return;settings={language:$('defaultLanguage').value,interval,logo:raw,rows,direction:$('boardDirection').value};localStorage.setItem(settingsKey,JSON.stringify(settings));logo();render();};setInterval(()=>{$('clock').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:state?.timezone||(airport==='ROR'?'Pacific/Palau':'Asia/Tokyo'),hour:'2-digit',minute:'2-digit'}).format(new Date(fidsNow()));if(state)render();},1000);}
 
@@ -121,18 +122,54 @@ if(manager){function targetLink(){$('targetDisplay').href='/display?airport='+en
 
 const imageCacheName='pifids-images-v1';
 function imagePath(digest){return '/asset?airport='+encodeURIComponent(airport)+'&id='+digest;}
-async function prepareAssets(config,cachedOnly=false,flights=[],airlines={}){
- const cache=await caches.open(imageCacheName);const urls={};
+async function prepareAssets(config,cachedOnly=false,flights=[],airlines={},signal){
+ const wait=op=>DisplayRecovery.bounded(op,8000,signal);
+ let cache=null;try{cache=await wait(()=>caches.open(imageCacheName));}catch{if(signal?.aborted)throw Error('Display request cancelled');}
+ const urls={};
  try{for(const digest of [...new Set([config.logo,config.image,config.board?.logo,config.signage?.defaultImage,...flights.map(flight=>flight.airlineLogo),...Object.values(airlines||{}).map(item=>item.logo)].filter(Boolean))]){
-  const path=imagePath(digest);let response=await cache.match(path);
-  if(!response&&!cachedOnly){response=await fetch(path);if(!response.ok)throw Error('画像取得失敗');const bytes=await response.clone().arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');if(hash!==digest)throw Error('画像の整合性エラー');await cache.put(path,response.clone());}
-  if(!response)throw Error('保存済み画像なし');urls[digest]=URL.createObjectURL(await response.blob());
+  const path=imagePath(digest);let response=null;
+  if(cache){try{response=await wait(()=>cache.match(path));}catch{if(signal?.aborted)throw Error('Display request cancelled');}}
+  let bytes=null;if(response){try{bytes=await wait(()=>response.arrayBuffer());}catch{response=null;if(signal?.aborted)throw Error('Display request cancelled');}}
+  const hash=async value=>Array.from(new Uint8Array(await wait(()=>crypto.subtle.digest('SHA-256',value))),b=>b.toString(16).padStart(2,'0')).join('');
+  if(bytes&&await hash(bytes)!==digest){bytes=null;response=null;}
+  if(!response&&!cachedOnly){response=await DisplayRecovery.request(path,{signal});bytes=await response.arrayBuffer();if(await hash(bytes)!==digest)throw Error('画像の整合性エラー');if(cache){try{await wait(()=>cache.put(path,new Response(bytes,{headers:response.headers})));}catch{if(signal?.aborted)throw Error('Display request cancelled');}}}
+  if(!bytes)throw Error('保存済み画像なし');
+  if(signal?.aborted)throw Error('Display request cancelled');
+  urls[digest]=URL.createObjectURL(new Blob([bytes],{type:response.headers.get('Content-Type')||'application/octet-stream'}));
  }return urls;}catch(error){for(const url of Object.values(urls))URL.revokeObjectURL(url);throw error;}
 }
+function displayFailed(error){
+ offline=true;updateConnectionStatus();
+ $('status').textContent='更新再試行中：'+error.message+'（最後の表示を保持）';
+}
+async function refreshDisplay(signal){
+ const json=async path=>(await DisplayRecovery.request(path,{signal})).json();
+ const next=await json('/api/state?airport='+encodeURIComponent(airport));
+ const nextControl=await json('/api/display?airport='+encodeURIComponent(airport)+'&displayId='+encodeURIComponent(displayId));
+ const health=await DisplayRecovery.request('/api/receiver-status',{signal,allow404:true});
+ const nextOffline=health.status===404?false:!(await health.json()).online;
+ const changed=JSON.stringify([nextControl,next.flights,next.airportNames,next.airlineNames])!==JSON.stringify([displayConfig,state?.flights,state?.airportNames,state?.airlineNames]);
+ const nextUrls=changed?await prepareAssets(nextControl,false,next.flights,next.airlineNames,signal):assetUrls;
+ if(signal.aborted){if(changed)for(const url of Object.values(nextUrls))URL.revokeObjectURL(url);throw Error('Display request cancelled');}
+ // Commit only when all required images have been verified. Failed attempts keep the old screen.
+ const previousUrls=assetUrls;
+ state=next;displayConfig=nextControl;assetUrls=nextUrls;
+ BoardPolicy.configureTimezone(next.timezone||'Asia/Tokyo');setClock(next.clock);
+ lastSuccess=new Date();offline=nextOffline;
+ if(changed){lastDisplayRenderKey=null;setTimeout(()=>{for(const url of Object.values(previousUrls))URL.revokeObjectURL(url);},1000);}
+ render();
+ try{localStorage.setItem(settingsKey+':snapshot',JSON.stringify({state,displayConfig,lastSuccess:lastSuccess.toISOString()}));}catch{}
+}
 async function startDisplay(){
- try{await navigator.serviceWorker.register('/sw.js');}catch{}
- try{const saved=JSON.parse(localStorage.getItem(settingsKey+':snapshot')||'null');if(saved){const urls=await prepareAssets(saved.displayConfig,true,saved.state.flights,saved.state.airlineNames);assetUrls=urls;state=saved.state;BoardPolicy.configureTimezone(state.timezone||'Asia/Tokyo');setClock(saved.state.clock,Math.max(0,Date.now()-Date.parse(saved.lastSuccess)));displayConfig=saved.displayConfig;lastSuccess=new Date(saved.lastSuccess);offline=true;render();}}catch{}
- await refresh();setInterval(refresh,5000);
+ // Registration/cache failures must never prevent the retry loop from starting.
+ if(navigator.serviceWorker)DisplayRecovery.bounded(()=>navigator.serviceWorker.register('/sw.js'),2000).catch(()=>{});
+ try{const saved=JSON.parse(localStorage.getItem(settingsKey+':snapshot')||'null');if(saved){
+  state=saved.state;displayConfig=saved.displayConfig;lastSuccess=new Date(saved.lastSuccess);
+  BoardPolicy.configureTimezone(state.timezone||'Asia/Tokyo');setClock(state.clock,Math.max(0,Date.now()-Date.parse(saved.lastSuccess)));offline=true;render();
+  try{assetUrls=await DisplayRecovery.bounded(signal=>prepareAssets(displayConfig,true,state.flights,state.airlineNames,signal),8000);lastDisplayRenderKey=null;render();}catch{}
+ }}catch{}
+ DisplayRecovery.poll(refreshDisplay,displayFailed);
+ window.displayRecoveryStarted=true;
 }
 async function refreshAssets(a){
  const response=await fetch('/api/assets?airport='+encodeURIComponent(a));if(!response.ok)throw Error(mt('画像一覧取得失敗'));const items=await response.json();for(const id of ['logoAsset','imageAsset','flightLogo','boardLogo','airlineLogoAsset','defaultImage']){const select=$(id),old=select.value;select.replaceChildren();const none=document.createElement('option');none.value='';none.textContent=mt(id==='defaultImage'?'MKM Airworks（犬付きロゴ）':'なし');select.append(none);for(const item of items.filter(item=>id==='defaultImage'||item.kind==='legacy'||item.kind===(id==='imageAsset'?'signage':'logo'))){const option=document.createElement('option');option.value=item.digest;option.textContent=item.name;select.append(option);}select.value=items.some(item=>item.digest===old)?old:'';}
@@ -265,11 +302,7 @@ if(manager){
 }
 
 function boardDirection(){return displayConfig.board?.direction||settings.direction;}
-function boardColumns(){
- const direction=boardDirection(), config=displayConfig.board;
- if(direction==='arrival'&&!config?.arrivalColumns?.length)return BoardPolicy.columns.filter(key=>key!=='gate');
- return BoardPolicy.selectedColumns(config,direction);
-}
+function boardColumns(){return BoardPolicy.selectedColumns(displayConfig.board,boardDirection());}
 function readBoardForm(){const data={direction:$('terminalDirection').value,traffic:$('terminalTraffic').value,orientation:$('terminalOrientation').value,logo:$('boardLogo').value,languages:terminalLanguages,languageInterval:Number($('terminalLanguageInterval').value),codeshareEnabled:$('terminalCodeshareEnabled').checked,codeshareInterval:Number($('terminalCodeshareInterval').value)};for(const direction of ['departure','arrival'])data[direction+'ShowMinutes']=$(direction+'ShowMinutes').value===''?null:Number($(direction+'ShowMinutes').value);for(const direction of ['departure','arrival'])data[direction+'Columns']=[...$(direction+'Columns').querySelectorAll('input:checked')].map(x=>x.value);return data;}
 function boardFormVisibility(){ $('terminalProfileSettings').hidden=$('terminalUsage').value!=='signage';
  const board=$('terminalUsage').value==='board';$('boardTerminalSettings').hidden=!board;$('defaultImageSettings').hidden=board;

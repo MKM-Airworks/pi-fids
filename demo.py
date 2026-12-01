@@ -74,6 +74,8 @@ def build(*, start_daily=False):
 
         def do_GET(self):
             path = urlsplit(self.path).path
+            if path.startswith(('/api/switchover', '/api/handover', '/api/live-cutover', '/api/cutover-peer', '/api/remote-support', '/api/seasonal')):
+                return self.send(403, {'error':'Unavailable in the Render demo'})
             if serve_display_download(self, path, packages):
                 return
             if path == '/downloads/seasonal-schedule-template.csv':
@@ -95,6 +97,9 @@ def build(*, start_daily=False):
             if path == '/' and security.session(self.headers):
                 identity = security.identity(self.headers)
                 html = (ROOT/'pifids/templates/manager.html').read_text()
+                # No OS control or lab handover UI on the isolated hosted demo.
+                html = html.replace('<script src="/static/remote-support.js"></script>', '')
+                html = html.replace('<script src="/static/switchover.js"></script>', '')
                 anchor = '<div id="seasonalCsvPreview">'
                 link = '<p><a href="/downloads/seasonal-schedule-template.csv">CSVテンプレートをダウンロード / Download CSV template</a></p>'
                 html = html.replace(anchor, link + anchor, 1)
@@ -127,6 +132,8 @@ def build(*, start_daily=False):
             return super().do_GET()
 
         def do_POST(self):
+            if self.path.startswith(('/api/switchover', '/api/handover', '/api/live-cutover', '/api/cutover-peer', '/api/remote-support', '/api/seasonal')):
+                return self.send(403, {'error':'Unavailable in the Render demo'})
             if self.headers.get('Origin') != origin:
                 return self.send(403, {'error':'Invalid origin'})
             if self.path in ('/api/setup-admin','/api/upstream/mode','/api/clock'):

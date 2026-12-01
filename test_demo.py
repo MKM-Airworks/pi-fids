@@ -47,6 +47,12 @@ class TestDemo(unittest.TestCase):
                 code,_,cookie=req('/api/login',dict(username='demo-admin',password=env['DEMO_ADMIN_PASSWORD']))
                 self.assertEqual(code,200);self.assertIn('Secure',cookie)
                 auth={'Cookie':cookie.split(';')[0]}
+                for endpoint in ('remote-support/reconnect','live-cutover/promote','handover/fetch','cutover-peer/promote','switchover/start','seasonal/save'):
+                    self.assertEqual(req('/api/'+endpoint,{},**auth)[0],403)
+                html=req('/',**auth)[1]
+                self.assertNotIn(b'/static/switchover.js',html)
+                self.assertNotIn(b'/static/remote-support.js',html)
+                self.assertIn(b'/static/manager-controls.js',html)
                 for endpoint,data in [('check',dict(airport='ROR')),('import',dict(airport='ROR',serviceDate=day,expectedDraftRevision=0,webVersion=1))]:
                     r=req('/api/upstream/'+endpoint,data,**auth);self.assertEqual(r[0],200,r)
                 self.assertEqual(req('/api/publish',dict(airport='ROR'),**auth)[0],200)

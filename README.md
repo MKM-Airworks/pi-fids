@@ -1,6 +1,6 @@
 # Pi-FIDS V2 — ROR Render demo
 
-Separate Linux demo only. Do not deploy this as a Windows update, reuse production credentials, or point production displays at it. Uses the Pi-FIDS V2 application from Windows branch develop/v2 at b01ef1c, with a demo-specific entry point and controls. The default demo arrivals board shows baggage belt instead of gate. No Windows installation files are included.
+Separate Linux demo only. Do not deploy this as a Windows update, reuse production credentials, or point production displays at it. Shares the common Pi-FIDS V2 application at Windows commit 2a4d1c9, with a demo-specific entry point and controls. The default demo arrivals board shows baggage belt instead of gate. Credential-free Windows manager/display and Ubuntu display kits are built separately for download.
 
 Create a separate Render Blueprint from this directory as the repository root. It requests a paid single-instance Python web service and a dedicated persistent disk. Set DEMO_ORIGIN to the final HTTPS service origin; set a demo-admin password of at least 12 characters and a distinct random URL-safe display token (32–128 characters). Configure ROR_FDD_ORIGIN and the ROR organization/airport UUIDs. Set ROR_FDD_TOKEN to a separately issued, ROR-only, pi-fids read-only token. Enter secrets in Render; do not commit them. Production schedules are fetched read-only; preview releases are rejected.
 
@@ -16,3 +16,11 @@ Render readiness endpoint: /healthz. Writes require a matching HTTPS Origin and 
 - ROR publication version 3: imported and published HB8235 and HB8236 for 2026-11-16. Verified departures, check-in and boarding gate on the demo. The check-in and gate previews were reloaded to verify the selected artwork.
 - On the previous demo runtime `e0cc14f`, Chrome network emulation showed yellow Off-Line while HB8235 remained visible, then green On-Line after restoring the network without reloading.
 - On the synchronized runtime, edited HB8235 to baggage belt 1 and published the demo draft. The Japanese arrivals preview showed 1 under 手荷物受取. The separate `ror-arrival-preview` terminal uses an arrival display lead time of 2040 minutes to show the next-day flight during verification.
+
+## Shared update — 2026-12-01
+
+Synchronized common display retry/recovery, localized file/date controls, seasonal tab highlighting, production console text and backup handling from Windows commit `2a4d1c9`. Saved demo seasonal edits remain in their existing table and take effect on the next Palau daily rollout; Flight Web reception remains manual. The accepted Japanese arrival label remains 手荷物受取. No production database, credentials, topology or SSH keys are copied.
+
+The hosted wrapper explicitly rejects handover, peer control, SSH/Tailscale and OS clock changes. It does not load the Windows handover/remote-support scripts. Common Windows helper code is present only as shared/package source, with no provisioned peer or background task. This update targets only `pi-fids-ror-demo` on `demo/ror-render`; existing Windows machines and Pi-Access services are unchanged.
+
+Distribution version: `v2-20261201.1`, with Japanese and English guides in all kits and the Windows clock helper in the manager kit. The existing official Python 3.13.17 runtime is retained for the Render-built Windows kits. Physical installation acceptance is separate from download verification.

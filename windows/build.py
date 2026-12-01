@@ -9,7 +9,7 @@ import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = 'v2-b01ef1c'
+VERSION = 'v2-20261201.1'
 PYTHON = '3.13.17'
 RUNTIME_URL = f'https://www.python.org/ftp/python/{PYTHON}/python-{PYTHON}-embed-amd64.zip'
 OUTPUT = ROOT / 'dist'
@@ -26,6 +26,8 @@ def ubuntu_display():
         for filename in ('install.py','launch.py'):
             shutil.copy2(ROOT/'ubuntu'/filename, root)
         shutil.copy2(ROOT/'ubuntu/display.html', root/'START-HERE.html')
+        for language in ('ja', 'en'):
+            shutil.copy2(ROOT/'windows'/('README-'+language+'.md'), root)
         (root/'ROLE').write_text('display', encoding='utf-8')
         with tarfile.open(OUTPUT/(UBUNTU+'.tar.gz'), 'w:gz') as archive:
             archive.add(root, arcname=root.name)
@@ -44,7 +46,7 @@ def build():
         'Backup-Recovery-ja-en.md', 'Initialize-Manager.py', 'Install-Manager.cmd',
         'Install-Manager.ps1', 'Open-Manager.ps1', 'Prepare-Display.cmd',
         'Prepare-Display.ps1', 'Prepare-Recovery.ps1', 'Run-Manager.pyw',
-        'Start-Recovered-Manager.ps1',
+        'Start-Recovered-Manager.ps1', 'Install-ClockHelper.ps1', 'clock_helper.py',
     }
     display_only = {
         'Hide-Taskbar.ps1', 'Install-Display.cmd', 'Install-Display.ps1',
@@ -73,6 +75,8 @@ def build():
             for name in sorted(scripts):
                 archive.write(setup / name, name)
             archive.write(ROOT / 'windows' / f'{role}-guide.html', 'START-HERE.html')
+            for language in ('ja', 'en'):
+                archive.write(ROOT/'windows'/('README-'+language+'.md'), 'README-'+language+'.md')
             if role == 'manager':
                 archive.write(OUTPUT / DISPLAY, 'downloads/' + DISPLAY)
                 archive.write(OUTPUT / (UBUNTU+'.tar.gz'), 'downloads/' + UBUNTU + '.tar.gz')

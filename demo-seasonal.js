@@ -1,4 +1,5 @@
 (() => {
+  const t=(ja,en)=>document.documentElement.lang==='ja'?ja:en;
   const daily = document.querySelector('#flightPage');
   daily.append(...['flightsPanel','csvPanel','upstreamPanel'].map(id => document.getElementById(id)));
   if (document.currentScript.dataset.role !== 'admin') return;
@@ -12,7 +13,7 @@
   panel.className = 'manager-panel';
   panel.hidden = true;
   panel.innerHTML = `<h2>シーズンダイヤ</h2>
-    <p>保存した変更はパラオ現地日付の次回の日次展開から反映されます。</p>
+    <p>保存した変更は空港の現地日付の次回の日次展開から反映されます。</p>
     <p id="seasonal-summary"></p>
     <div style="overflow-x:auto"><table aria-label="保存済みシーズンダイヤ">
       <thead><tr><th>便名</th><th>出発／到着</th><th>出発地</th><th>到着地</th><th>適用開始</th><th>適用終了</th><th>運航曜日</th><th>月内の運航週</th><th>定刻</th><th>操作</th></tr></thead>
@@ -44,7 +45,7 @@
 
   async function request(path, body) {
     const response = await fetch('/api/demo-seasonal' + path, body ? {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...body,airport:document.getElementById('airport').value})
     } : {});
     const data = await response.json();
     if (!response.ok) throw new Error(data.error);
@@ -62,25 +63,20 @@
     preview.replaceChildren();
   }
 
-  async function load(keep = '') {
-    schedule = null;
+  function renderSchedules(){
     rows.replaceChildren();
-    selectedId = null;
-    form.hidden = true;
-    try {
-      schedule = await request('');
       for (const flight of schedule.flights) {
         const row = rows.insertRow();
-        const weekdays = flight.operatingDays.map(day => '月火水木金土日'[day-1]).join('・');
-        const direction = flight.direction === 'arrival' ? '到着' : '出発';
+        const weekdays = flight.operatingDays.map(day => (document.documentElement.lang==='ja'?['月','火','水','木','金','土','日']:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])[day-1]).join(document.documentElement.lang==='ja'?'・':', ');
+        const direction = flight.direction === 'arrival' ? t('到着','Arrival') : t('出発','Departure');
         for (const value of [flight.flightNumber, direction, flight.origin, flight.destination,
-                             flight.validFrom, flight.validTo, weekdays, flight.weeksText || (flight.validFrom===flight.validTo ? '日付指定' : '毎週'), flight.scheduledTime]) {
+                             flight.validFrom, flight.validTo, weekdays, flight.weeksText || (flight.validFrom===flight.validTo ? t('日付指定','Specific date') : t('毎週','Every week')), flight.scheduledTime]) {
           row.insertCell().textContent = value;
         }
         const edit = document.createElement('button');
         edit.type = 'button';
-        edit.textContent = '編集';
-        edit.setAttribute('aria-label', flight.flightNumber + ' ' + flight.validFrom + ' ' + direction + 'を編集');
+        edit.textContent = t('編集','Edit');
+        edit.setAttribute('aria-label', flight.flightNumber + ' ' + flight.validFrom + ' ' + direction + t('を編集',' · Edit'));
         edit.onclick = () => {
           status.textContent = '';
           selectFlight(flight);
@@ -88,12 +84,22 @@
         };
         const actions = row.insertCell();
         actions.append(edit);
-        if (schedule.conflicts.includes(flight.id)) actions.append(' 競合あり');
+        if (schedule.conflicts.includes(flight.id)) actions.append(' '+t('競合あり','Conflict'));
       }
-      if (!schedule.flights.length) rows.insertRow().insertCell().textContent = '保存済みの運航便はありません。';
+      if (!schedule.flights.length) rows.insertRow().insertCell().textContent = t('保存済みの運航便はありません。','No saved schedules.');
       panel.querySelector('#seasonal-summary').textContent = schedule.source +
-        ' · '+schedule.flights.length+'件 · 保存した変更の適用開始 ' + schedule.effective +
-        (schedule.conflicts.length ? ' · 配信元との競合あり。現在の値を確認して保存してください。' : '');
+        ' · '+schedule.flights.length+t('件 · 保存した変更の適用開始 ',' schedules · Changes effective from ') + schedule.effective +
+        (schedule.conflicts.length ? t(' · 配信元との競合あり。現在の値を確認して保存してください。',' · Conflicts with source data. Review current values before saving.') : '');
+  }
+
+  async function load(keep = '') {
+    schedule = null;
+    rows.replaceChildren();
+    selectedId = null;
+    form.hidden = true;
+    try {
+      schedule = await request('');
+      renderSchedules();
       form.elements.serviceDate.min = schedule.effective;
       form.elements.serviceDate.max = schedule.coverage.to;
       if (!form.elements.serviceDate.value || form.elements.serviceDate.value < schedule.effective) {
@@ -126,6 +132,8 @@
   }
   addEventListener('hashchange', resetTabs);
   resetTabs();
+  window.managerTranslate?.(heading);window.managerTranslate?.(panel);
+  addEventListener('managerlanguagechange',()=>{window.managerTranslate?.(heading);window.managerTranslate?.(panel);if(schedule)renderSchedules();});
   form.onsubmit = async event => {
     event.preventDefault();
     if (!schedule) return;
@@ -143,11 +151,11 @@
       preview.replaceChildren();
       for (const flight of result.flights) {
         const row = preview.insertRow();
-        for (const cell of [flight.flightNumber, flight.direction === 'arrival' ? '到着' : '出発',
+        for (const cell of [flight.flightNumber, flight.direction === 'arrival' ? t('到着','Arrival') : t('出発','Departure'),
                             flight.destination, flight.time]) row.insertCell().textContent = cell;
       }
-      status.textContent = (action === 'save' ? '保存しました。適用開始 ' + result.effective + '。 ' : '') +
-        serviceDate + ' のプレビュー · ' + result.flights.length + '便';
+      status.textContent = (action === 'save' ? t('保存しました。適用開始 ','Saved. Effective from ') + result.effective + '. ' : '') +
+        serviceDate + t(' のプレビュー · ',' preview · ') + result.flights.length + t('便',' flights');
     } catch (error) {
       status.textContent = error.message;
     } finally {
