@@ -212,5 +212,53 @@ class LanTests(unittest.TestCase):
             self.assertEqual(json.load(response)['source'],self.source)
 
 
+    def test_all_manager_scripts_are_served_and_csv_preview_is_read_only(self):
+        import re
+        with self.request(self.manager,'/api/login',{'username':'test','password':'synthetic-test-password'}) as response:
+            cookie=response.headers['Set-Cookie'].split(';')[0]
+        headers={'Cookie':cookie}
+        with self.request(self.manager,'/',headers=headers) as response:html=response.read().decode()
+        scripts=re.findall(r'<script[^>]+src="([^"]+)"',html)
+        self.assertIn('/static/seasonal-csv.js',scripts)
+        self.assertIn('/static/manager-controls.js',scripts)
+        self.assertNotIn('開発用・試験情報のみ',html)
+        self.assertIn('manager-identity',html)
+        identity_path=self.path/'manager-identity.json'
+        identity_path.write_text(json.dumps({'role':'standby'}))
+        with self.request(self.manager,'/',headers=headers) as response:
+            configured=response.read().decode()
+        self.assertIn('manager-identity standby',configured)
+        self.assertIn('従系',configured)
+        for path in scripts:
+            with self.subTest(path=path),self.request(self.manager,path,headers=headers) as response:
+                self.assertEqual(response.status,200)
+                self.assertTrue(response.headers.get_content_type() in ('text/javascript','application/javascript'))
+                self.assertTrue(response.read())
+        from test_seasonal_csv import CSV
+        before=self.store.read('ROR')
+        with self.request(self.manager,'/api/schedules/csv/preview',{'airport':'ROR','csv':CSV,'serviceDate':'2026-10-05','expectedDraftRevision':before['draftRevision']},headers) as response:
+            self.assertEqual(json.load(response)['scheduleCount'],2)
+        self.assertEqual(self.store.read('ROR'),before)
+
+
+    def test_remote_support_requires_admin_and_audits_reconnection(self):
+        from unittest.mock import patch
+        self.denied(401,self.manager,'/api/remote-support')
+        with self.request(self.manager,'/api/login',{'username':'test','password':'synthetic-test-password'}) as response:
+            headers={'Cookie':response.headers['Set-Cookie'].split(';')[0]}
+        with patch('pifids.remote_support.status',return_value={'state':'not-installed'}):
+            with self.request(self.manager,'/api/remote-support',headers=headers) as response:
+                self.assertEqual(json.load(response)['state'],'not-installed')
+        with patch.object(self.security,'identity',return_value={'username':'operator','role':'operator'}),patch('pifids.remote_support.reconnect') as launch:
+            self.denied(403,self.manager,'/api/remote-support',headers=headers)
+            self.denied(403,self.manager,'/api/remote-support/reconnect',{'airport':'ROR'},headers)
+            launch.assert_not_called()
+        with patch('pifids.remote_support.reconnect',return_value={'state':'connected'}):
+            self.denied(403,self.manager,'/api/remote-support/reconnect',{'airport':'ROR'},{**headers,'Origin':'http://untrusted.example'})
+            with self.request(self.manager,'/api/remote-support/reconnect',{'airport':'ROR'},headers) as response:
+                self.assertEqual(json.load(response)['state'],'connected')
+        self.assertIn('remote-support.reconnect',str(self.store.audit_records('ROR')))
+
+
 if __name__ == '__main__':
     unittest.main()

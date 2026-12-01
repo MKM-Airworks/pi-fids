@@ -31,6 +31,11 @@ def manager():
     upstream = DATA / 'web-connection.json'
     if upstream.is_file():
         args.extend(['--upstream-config', upstream])
+    network = site.get('managementLan', {})
+    if network.get('enabled') is True:
+        args.extend(['--manager-lan-host', lan,
+                     '--manager-lan-subnet', network['allowedSubnet'],
+                     '--manager-lan-port', network.get('port', 8806)])
     app('pifids', args)
 
 
