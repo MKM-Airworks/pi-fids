@@ -2,6 +2,8 @@
 import html as html_tools
 import json
 import logging
+import subprocess
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .__main__ import ROOT, handler
@@ -25,6 +27,17 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
     import re
     backups=Backups(store,security,upstream)
     editor=SeasonalEditor(store,security.config()['airport'],upstream)
+    from .switchover_console import ConsoleSwitchover
+    switchover=ConsoleSwitchover(store,security)
+    from .handover import HandoverInbox
+    handover=HandoverInbox(store.path,security.config()['airport'])
+    from .live_cutover import LiveCutover
+    live_cutover=LiveCutover(store)
+    from .cutover_peer import PeerClient, start_listener
+    cutover_peer=PeerClient(Path(store.path).parent)
+    peer_listener=start_listener(Path(store.path).parent,live_cutover)
+    from .handover_schedule import HandoverSchedule
+    HandoverSchedule(handover,live_cutover).start()
     class ManagerHandler(handler(store, upstream, os_clock)):
         def do_GET(self):
             path = urlparse(self.path).path
@@ -82,6 +95,21 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
                     return self.send(400,{'error':str(error)})
             if path in ('/api/terminal-connections','/api/assets/catalog','/api/users','/api/audit','/api/audit-settings','/api/clock','/api/backups','/api/backups/download','/backup-guide') and identity['role']!='admin':
                 return self.send(403,{'error':'Administrator access required'})
+            if path=='/api/cutover-peer':
+                if identity['role']!='admin':return self.send(403,{'error':'Administrator access required'})
+                if not cutover_peer.configured():return self.send(200,{'configured':False})
+                try:return self.send(200,cutover_peer.request())
+                except Exception:return self.send(200,{'configured':True,'ready':False,'unreachable':True})
+            if path=='/api/live-cutover':
+                if identity['role']!='admin':return self.send(403,{'error':'Administrator access required'})
+                return self.send(200,live_cutover.status())
+            if path=='/api/handover':
+                if identity['role']!='admin':return self.send(403,{'error':'Administrator access required'})
+                try:return self.send(200,handover.status())
+                except (ValueError,OSError,KeyError):return self.send(400,{'error':'Transfer receipt is invalid'})
+            if path=='/api/switchover':
+                if identity['role']!='admin':return self.send(403,{'error':'Administrator access required'})
+                return self.send(200,switchover.status())
             if path=='/api/remote-support':
                 if identity['role']!='admin':return self.send(403,{'error':'Administrator access required'})
                 return self.send(200,remote_support.status())
@@ -199,6 +227,32 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
                     with store.as_actor(identity):store.record_audit(security.config()['airport'],'remote-support.reconnect','tailscale',None,{'action':'resume-enrolled-node'})
                     return self.send(200,result)
                 with store.as_actor(identity):
+                    if self.path=='/api/cutover-peer/promote':
+                        try:result=cutover_peer.request('promote',identity)
+                        except Exception:return self.send(503,{'error':'No handover acknowledgement. Check standby status before retrying.'})
+                        store.record_audit(security.config()['airport'],'cutover.peer.request','MSUZUKI',None,{'accepted':True})
+                        return self.send(202,result)
+                    if self.path in ('/api/live-cutover/promote','/api/live-cutover/return','/api/live-cutover/emergency'):
+                        try:
+                            if self.path.endswith('/emergency'):result=live_cutover.emergency_promote(identity,data.get('backupSha'),data.get('isolated'),data.get('lossAcknowledged'))
+                            else:result=live_cutover.promote(identity) if self.path.endswith('/promote') else live_cutover.return_to_source(identity)
+                        except (ValueError,OSError,subprocess.SubprocessError):return self.send(400,{'error':'Cutover is not confirmed. Refresh status or return to 02.'})
+                        return self.send(200,result)
+                    if live_cutover.status()['targetActive'] and (Path(store.path).parent/'cutover-control.json').is_file():
+                        return self.send(409,{'error':'Use the active manager console for editing; this console is for handover control.'})
+                    if self.path in ('/api/handover/prepare','/api/handover/fetch'):
+                        try:result=handover.fetch() if self.path.endswith('/fetch') else handover.prepare()
+                        except (ValueError,OSError,KeyError,sqlite3.Error,zipfile.BadZipFile):return self.send(400,{'error':'Transferred backup validation failed; live configuration was not changed'})
+                        store.record_audit(security.config()['airport'],'handover.fetch' if self.path.endswith('/fetch') else 'handover.prepare',result['sha256'],None,{'sourceHost':result['sourceHost'],'state':result['state'],'activated':False})
+                        return self.send(200,result)
+                    if self.path in ('/api/switchover/start','/api/switchover/advance'):
+                        if self.path.endswith('/start'):
+                            result=switchover.start()
+                        else:
+                            result=switchover.advance(data.get('id'))
+                        job=result['job']
+                        store.record_audit(security.config()['airport'],'switchover.rehearsal',job.get('id',''),None,{'state':job['state'],'step':job.get('step'),'completed':job.get('completed',[])})
+                        return self.send(200,result)
                     if self.path in ('/api/seasonal/preview','/api/seasonal/save'):
                         try:
                             return self.send(200,editor.change(data,save=self.path.endswith('/save')))

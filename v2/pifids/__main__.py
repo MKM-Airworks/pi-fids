@@ -37,6 +37,7 @@ def handler(store, upstream=None, os_clock=None):
             files['/static/manager-feedback.js'] = ('static/manager-feedback.js','text/javascript')
             files['/static/asset-browser.js'] = ('static/asset-browser.js','text/javascript')
             files['/static/terminal-connections.js'] = ('static/terminal-connections.js','text/javascript')
+            files['/static/switchover.js'] = ('static/switchover.js','text/javascript')
             files['/static/backups.js'] = ('static/backups.js','text/javascript')
             files['/static/users-audit.js'] = ('static/users-audit.js','text/javascript')
             files['/static/login.js'] = ('static/login.js', 'text/javascript')
@@ -194,7 +195,14 @@ if __name__ == '__main__':
     parser.add_argument('--download-directory', type=Path, help='Directory of credential-free display installers')
     parser.add_argument('--lan-port', type=int, help='Enable separate read-only LAN feed (requires auth configuration)')
     parser.add_argument('--lan-host', default='0.0.0.0', help='Address for the read-only LAN feed only')
+    parser.add_argument('--manager-lan-host', help='Opt-in authenticated console on one private LAN IPv4 interface')
+    parser.add_argument('--manager-lan-subnet', help='Only clients in this private IPv4 subnet may access the LAN console')
+    parser.add_argument('--manager-lan-port', type=int, default=8806)
     args = parser.parse_args()
+    if args.manager_lan_host or args.manager_lan_subnet:
+        from .manager_network import validate_listener
+        try:validate_listener(args.manager_lan_host,args.manager_lan_subnet,args.manager_lan_port,bool(args.auth_config))
+        except (ValueError,TypeError):parser.error('LAN console requires authentication, a private interface and permitted subnet')
     if args.terminal_auth_config and not args.auth_config:
         parser.error('Terminal issuance configuration requires manager authentication')
     if args.auth_config and args.feed_config:
@@ -240,10 +248,17 @@ if __name__ == '__main__':
         store.configure_site(security.config()['airport'],security.config().get('timezone',sites.DEFAULT_ZONES.get(security.config()['airport'],'UTC')))
     ThreadingHTTPServer.request_queue_size=64
     server = ThreadingHTTPServer(('127.0.0.1', args.port), management)
+    manager_lan_server=None
+    if args.manager_lan_host:
+        from .manager_network import create_listener
+        manager_lan_server=create_listener(args.manager_lan_host,args.manager_lan_subnet,args.manager_lan_port,bool(args.auth_config),management)
     if args.lan_port:
         lan_server = ThreadingHTTPServer((args.lan_host, args.lan_port), feed_handler(store, terminal_security if args.auth_config else security, args.download_directory))
         threading.Thread(target=lan_server.serve_forever, daemon=True).start()
         print('Read-only LAN feed on port %s (terminal credentials required)' % args.lan_port, flush=True)
+    if manager_lan_server:
+        threading.Thread(target=manager_lan_server.serve_forever,daemon=True).start()
+        print('Authenticated LAN console: http://%s:%s' % (args.manager_lan_host,args.manager_lan_port),flush=True)
     print('Pi-FIDS V2 prototype: http://127.0.0.1:%s' % args.port, flush=True)
     def audit_cleanup():
         while True:

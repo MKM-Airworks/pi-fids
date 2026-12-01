@@ -30,6 +30,8 @@ WINDOWS_SCRIPTS = {
 def populate(root, role, download_files):
     shutil.copytree(V2 / 'pifids', root / 'v2/pifids',
                     ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+    for language in ('ja', 'en'):
+        shutil.copy2(V2 / 'deploy' / ('README-' + language + '.md'), root)
     if role == 'Manager':
         (root / 'downloads').mkdir()
         for file in download_files:

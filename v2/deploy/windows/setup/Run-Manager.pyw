@@ -18,4 +18,9 @@ if (root / 'data' / 'web-connection.json').exists():
     sys.argv += ['--upstream-config', str(root / 'data' / 'web-connection.json')]
 if (root / 'data' / 'clock-service.json').exists():
     sys.argv += ['--clock-service', str(root / 'data' / 'clock-service.json')]
+network = site.get('managementLan', {})
+if network.get('enabled') is True:
+    sys.argv += ['--manager-lan-host', site['lanAddress'],
+                 '--manager-lan-subnet', network['allowedSubnet'],
+                 '--manager-lan-port', str(network.get('port', 8806))]
 runpy.run_module('pifids', run_name='__main__')
