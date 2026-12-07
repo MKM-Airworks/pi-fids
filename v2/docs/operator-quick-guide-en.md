@@ -1,6 +1,8 @@
 # Pi-FIDS V2 Operator Quick Guide
 
-ROR | English | v1.0 | 7 December 2026
+ROR | English | Public generic edition v1.0 | 7 December 2026
+
+Obtain the site-addressed handout securely from the installer. This public edition excludes site-specific network addresses.
 
 Flight changes reach displays only after Publish draft. Signage changes apply after saving. Always check the intended physical screen after an operation.
 
@@ -8,9 +10,9 @@ Flight changes reach displays only after Publish draft. Signage changes apply af
 
 - Use Wi-Fi with access to the airport LAN. On an iPad or Mac, open the active manager's URL.
 
-- Operating on 01: http://172.26.24.111:8806/
+- Operating on 01: use the primary console URL supplied by the installer (TCP 8806).
 
-- Operating on 02: http://172.26.24.112:8806/
+- Operating on 02: use the standby console URL supplied by the installer (TCP 8806).
 
 - On the manager itself, open Pi-FIDS Management or http://127.0.0.1:8800/ .
 

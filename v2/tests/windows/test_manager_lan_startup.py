@@ -15,7 +15,7 @@ class ManagerLanStartupTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / 'MKM/PiFidsManager'
             (root / 'data').mkdir(parents=True)
-            site = {'lanAddress': '172.26.24.111'}
+            site = {'lanAddress': '192.0.2.10'}
             if network is not None:
                 site['managementLan'] = network
             (root / 'data/site.json').write_text(json.dumps(site))
@@ -35,14 +35,14 @@ class ManagerLanStartupTests(unittest.TestCase):
             return captured
 
     def test_explicit_configuration_preserves_host_subnet_and_port(self):
-        args = self.arguments({'enabled': True, 'allowedSubnet': '172.26.24.0/24', 'port': 8806})
-        for flag, value in [('--manager-lan-host', '172.26.24.111'),
-                            ('--manager-lan-subnet', '172.26.24.0/24'),
+        args = self.arguments({'enabled': True, 'allowedSubnet': '192.0.2.0/24', 'port': 8806})
+        for flag, value in [('--manager-lan-host', '192.0.2.10'),
+                            ('--manager-lan-subnet', '192.0.2.0/24'),
                             ('--manager-lan-port', '8806')]:
             self.assertEqual(args[args.index(flag) + 1], value)
 
     def test_missing_or_disabled_configuration_does_not_open_lan_console(self):
-        for network in [None, {'enabled': False, 'allowedSubnet': '172.26.24.0/24'}]:
+        for network in [None, {'enabled': False, 'allowedSubnet': '192.0.2.0/24'}]:
             self.assertNotIn('--manager-lan-host', self.arguments(network))
 
 if __name__ == '__main__':

@@ -1,4 +1,4 @@
-param([string]$LanAddress='172.26.24.111')
+param([Parameter(Mandatory=$true)][string]$LanAddress)
 $ErrorActionPreference='Stop'
 for($i=0;$i -lt 90;$i++){
  try{

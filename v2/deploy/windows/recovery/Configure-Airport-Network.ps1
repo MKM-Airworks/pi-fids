@@ -1,4 +1,4 @@
-param([string]$LanAddress='172.26.24.111',[string]$AllowedSubnet='172.26.24.0/24')
+param([Parameter(Mandatory=$true)][string]$LanAddress,[Parameter(Mandatory=$true)][string]$AllowedSubnet)
 $ErrorActionPreference='Stop'
 $r="$env:LOCALAPPDATA\MKM\PiFidsManager"
 $b="$r\data\network-fix-20261206"
