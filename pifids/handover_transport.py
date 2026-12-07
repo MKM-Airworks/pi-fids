@@ -16,6 +16,7 @@ def settings(directory):
     ipaddress.ip_address(config['host'])
     if config['username']!='mkmadmin' or config['sourceHost']!='ROR-FIDS-02':
         raise ValueError('Unsupported source identity')
+    if config.get('transport')=='http-backup-v1':return config
     for field in ('sshExecutable','identityFile','knownHostsFile'):
         if not Path(config[field]).is_absolute() or not Path(config[field]).is_file():
             raise ValueError('SSH setup is incomplete')
@@ -29,24 +30,18 @@ def fetch(directory, airport):
     target=directory/'handover-generations'/generation
     target.mkdir(parents=True,mode=0o700)
     archive=target/'manager-backup.zip'
-    args=[config['sshExecutable'],'-T','-o','BatchMode=yes','-o','IdentitiesOnly=yes',
-          '-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=10',
-          '-o','ServerAliveInterval=10','-o','ServerAliveCountMax=2',
-          '-o','UserKnownHostsFile='+config['knownHostsFile'],
-          '-i',config['identityFile'],config['username']+'@'+config['host'],'pifids-export']
-    with archive.open('xb') as output,(target/'transport-error.log').open('xb') as error:
-        process=subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=output,stderr=error)
-        deadline=time.monotonic()+120
-        try:
-            while process.poll() is None:
-                if time.monotonic()>deadline or archive.stat().st_size>MAX_BYTES:
-                    raise ValueError('Transfer exceeded limits')
-                time.sleep(0.1)
-            if process.returncode or not 0<archive.stat().st_size<=MAX_BYTES:
-                raise ValueError('Transfer failed')
-        finally:
-            if process.poll() is None:process.kill()
-            process.wait()
+    if config.get('transport')=='http-backup-v1':
+        from .http_snapshot import download
+        download(directory,archive)
+    else:
+        args=[config['sshExecutable'],'-T','-o','BatchMode=yes','-o','IdentitiesOnly=yes',
+              '-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=10',
+              '-o','ServerAliveInterval=10','-o','ServerAliveCountMax=2',
+              '-o','UserKnownHostsFile='+config['knownHostsFile'],
+              '-i',config['identityFile'],config['username']+'@'+config['host'],'pifids-export']
+        from .pinned_ssh import run,fetch_archive
+        if config.get('transport')=='chunks-v1':fetch_archive(args,directory=target,output=archive,max_bytes=MAX_BYTES)
+        else:run(args,directory=target,output=archive,max_bytes=MAX_BYTES,timeout=120)
     receipt={'sourceHost':config['sourceHost'],'airport':airport,
              'receivedAt':datetime.now(timezone.utc).isoformat(),
              'sha256':hashlib.sha256(archive.read_bytes()).hexdigest()}

@@ -25,6 +25,7 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
     import zipfile
     import uuid
     import re
+    support=remote_support.TimedSupport(store.path)
     backups=Backups(store,security,upstream)
     editor=SeasonalEditor(store,security.config()['airport'],upstream)
     from .switchover_console import ConsoleSwitchover
@@ -32,7 +33,10 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
     from .handover import HandoverInbox
     handover=HandoverInbox(store.path,security.config()['airport'])
     from .live_cutover import LiveCutover
-    live_cutover=LiveCutover(store)
+    from .paired_cutover import PairedCutover
+    pair_path=Path(store.path).parent/'cutover-control.json'
+    paired=pair_path.is_file() and json.loads(pair_path.read_text(encoding='utf-8-sig')).get('mode')=='paired-inplace'
+    live_cutover=PairedCutover(store) if paired else LiveCutover(store)
     from .cutover_peer import PeerClient, start_listener
     cutover_peer=PeerClient(Path(store.path).parent)
     peer_listener=start_listener(Path(store.path).parent,live_cutover)
@@ -103,6 +107,11 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
             if path=='/api/live-cutover':
                 if identity['role']!='admin':return self.send(403,{'error':'Administrator access required'})
                 return self.send(200,live_cutover.status())
+            if path=='/api/pair-worker-check':
+                if identity['role']!='admin':return self.send(403,{'error':'Administrator access required'})
+                from .worker_bridge import bridge
+                try:return self.send(200,bridge(Path(store.path).parent).call('snapshot-diagnose'))
+                except Exception:return self.send(503,{'error':'Source worker unavailable'})
             if path=='/api/handover':
                 if identity['role']!='admin':return self.send(403,{'error':'Administrator access required'})
                 try:return self.send(200,handover.status())
@@ -112,7 +121,7 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
                 return self.send(200,switchover.status())
             if path=='/api/remote-support':
                 if identity['role']!='admin':return self.send(403,{'error':'Administrator access required'})
-                return self.send(200,remote_support.status())
+                return self.send(200,support.status())
             if path in ('/api/backups','/api/backups/download'):
                 try:
                     if path=='/api/backups':return self.send(200,backups.status())
@@ -222,8 +231,19 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
                 if json.loads(body).get('airport') != security.config()['airport']:
                     return self.send(403, {'error':'Airport access denied'})
                 data=json.loads(body)
+                if self.path in ('/api/remote-support/start','/api/remote-support/end'):
+                    if self.path.endswith('/start'):
+                        if set(data)!={'airport','profile','minutes'}:raise ValueError('Invalid support request')
+                        result=support.start(data['profile'],data['minutes'])
+                        safe={'minutes':data['minutes']}
+                    else:
+                        if set(data)!={'airport'}:raise ValueError('Invalid support request')
+                        result=support.end()
+                        safe={}
+                    with store.as_actor(identity):store.record_audit(security.config()['airport'],'remote-support.'+self.path.rsplit('/',1)[-1],'maintenance',None,safe)
+                    return self.send(200,result)
                 if self.path=='/api/remote-support/reconnect':
-                    result=remote_support.reconnect()
+                    result=support.reconnect()
                     with store.as_actor(identity):store.record_audit(security.config()['airport'],'remote-support.reconnect','tailscale',None,{'action':'resume-enrolled-node'})
                     return self.send(200,result)
                 with store.as_actor(identity):

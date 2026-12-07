@@ -9,7 +9,7 @@ import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = 'v2-20261201.1'
+VERSION = 'v2-20261207.1'
 PYTHON = '3.13.17'
 RUNTIME_URL = f'https://www.python.org/ftp/python/{PYTHON}/python-{PYTHON}-embed-amd64.zip'
 OUTPUT = ROOT / 'dist'
@@ -23,9 +23,11 @@ def ubuntu_display():
         root = Path(tmp) / UBUNTU
         shutil.copytree(ROOT/'pifids', root/'v2/pifids',
                         ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
-        for filename in ('install.py','launch.py'):
+        for filename in ('install.py','launch.py','Install-Display.sh','setup-display.py','configure-display-system.py','USB-INSTALL-ja.md','USB-INSTALL-en.md'):
             shutil.copy2(ROOT/'ubuntu'/filename, root)
+        (root/'Install-Display.sh').chmod(0o755)
         shutil.copy2(ROOT/'ubuntu/display.html', root/'START-HERE.html')
+        shutil.copytree(ROOT/'docs', root/'guides')
         for language in ('ja', 'en'):
             shutil.copy2(ROOT/'windows'/('README-'+language+'.md'), root)
         (root/'ROLE').write_text('display', encoding='utf-8')
@@ -51,7 +53,7 @@ def build():
     display_only = {
         'Hide-Taskbar.ps1', 'Install-Display.cmd', 'Install-Display.ps1',
         'Open-Display.ps1', 'Run-Receiver.pyw', 'Update-DisplayStartup.cmd',
-        'Update-DisplayStartup.ps1',
+        'Update-DisplayStartup.ps1', 'Configure-DisplayPower.ps1', 'USB-INSTALL-ja.md', 'USB-INSTALL-en.md',
     }
     for role, filename, scripts in (
         ('display', DISPLAY, display_only), ('manager', MANAGER, manager_only),
@@ -74,7 +76,10 @@ def build():
                     archive.write(tz_dist.locate_file(entry), 'licenses/tzdata/' + entry.name)
             for name in sorted(scripts):
                 archive.write(setup / name, name)
-            archive.write(ROOT / 'windows' / f'{role}-guide.html', 'START-HERE.html')
+            guide = setup/'DISPLAY-START-HERE.html' if role == 'display' else ROOT/'windows/manager-guide.html'
+            archive.write(guide, 'START-HERE.html')
+            for path in sorted((ROOT/'docs').glob('*.md')):
+                archive.write(path, 'guides/'+path.name)
             for language in ('ja', 'en'):
                 archive.write(ROOT/'windows'/('README-'+language+'.md'), 'README-'+language+'.md')
             if role == 'manager':

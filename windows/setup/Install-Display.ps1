@@ -1,8 +1,15 @@
-param([string]$ConnectionFile,[switch]$CheckOnly)
+param([string]$ConnectionFile,[switch]$CheckOnly,[switch]$DisplayPowerSettings)
 $ErrorActionPreference='Stop'
 $principal=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if(-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'Run setup as administrator using the account that will display Pi-FIDS.'}
-if(-not $ConnectionFile){$ConnectionFile=Read-Host 'Path to terminal connection JSON'}
+if(-not $ConnectionFile){
+ Add-Type -AssemblyName System.Windows.Forms
+ $picker=New-Object System.Windows.Forms.OpenFileDialog
+ $picker.Title='Select the terminal connection JSON issued by the manager'
+ $picker.Filter='Terminal connection (*.json)|*.json'
+ $picker.InitialDirectory=$PSScriptRoot
+ try{if($picker.ShowDialog() -ne [Windows.Forms.DialogResult]::OK){throw 'Connection selection cancelled'};$ConnectionFile=$picker.FileName}finally{$picker.Dispose()}
+}
 $ConnectionFile=$ConnectionFile.Trim('"')
 $config=Get-Content -LiteralPath $ConnectionFile -Raw | ConvertFrom-Json
 if($config.airport -notmatch '^[A-Z]{3}$' -or $config.displayId -notmatch '^[A-Za-z0-9_-]{1,40}$' -or $config.token -notmatch '^[A-Za-z0-9_-]{32,128}$'){throw 'Invalid connection file'}
@@ -18,6 +25,8 @@ $feed=Invoke-RestMethod ($config.source.TrimEnd('/')+'/api/feed?airport='+$confi
 if($feed.airport -ne $config.airport -or $feed.control.displayId -ne $config.displayId){throw 'Feed identity differs from connection settings'}
 Write-Host "Connection verified: $($config.airport) / $($config.displayId)"
 if($CheckOnly){exit 0}
+if(-not $DisplayPowerSettings){$DisplayPowerSettings=(Read-Host 'Disable automatic display-off, AC sleep and screen saver for this display account? [y/N]') -match '^(y|yes)$'}
+
 foreach($name in @('MKM-PiFidsDisplay-Receiver','MKM-PiFidsDisplay-Screen')){if(Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue){throw "Task already exists: $name"}}
 $root=Join-Path $env:LOCALAPPDATA 'MKM\PiFidsDisplay'
 if(Test-Path "$root\data\connection.json"){throw 'Already installed. Existing terminal configuration will not be overwritten.'}
@@ -49,8 +58,14 @@ Register-ScheduledTask -TaskName 'MKM-PiFidsDisplay-Screen' -Action $screen -Tri
 $shell=New-Object -ComObject WScript.Shell
 $shortcut=$shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Pi-FIDS Display.lnk'))
 $shortcut.TargetPath='powershell.exe';$shortcut.Arguments='-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "'+$root+'\Open-Display.ps1"';$shortcut.Save()
+if($DisplayPowerSettings){
+ & (Join-Path $PSScriptRoot 'Configure-DisplayPower.ps1') -BackupDirectory "$root\data"
+}
 Start-ScheduledTask -TaskName 'MKM-PiFidsDisplay-Receiver'
 Start-ScheduledTask -TaskName 'MKM-PiFidsDisplay-Screen'
 & w32tm.exe /resync /rediscover | Out-Null
 if($LASTEXITCODE -ne 0){Write-Warning 'Time sync is pending. Verify the source with w32tm /query /status.'}
-Write-Host 'Setup complete. Log in with this account after restarting to verify the display.'
+Write-Host 'Setup complete. Receiver and full-screen display start when this account logs in.'
+Write-Host 'Windows automatic sign-in is a separate OS setting. Configure it on the display PC, then reboot and verify the screen.'
+Write-Host 'Do not enter Windows passwords into a batch file or connection JSON.'
+Write-Host 'Terminal purpose and signage image are selected on the manager.'

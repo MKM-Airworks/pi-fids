@@ -21,7 +21,7 @@ class HandoverInbox:
         pointer=self.directory/'handover-current.json'
         if not pointer.exists():return self.directory/'handover-inbox'
         import re
-        generation=json.loads(pointer.read_text())['generation']
+        generation=json.loads(pointer.read_text(encoding='utf-8-sig'))['generation']
         if not isinstance(generation,str) or not re.fullmatch('[a-f0-9]{32}',generation):raise ValueError('Invalid received generation')
         return self.directory/'handover-generations'/generation
 
@@ -31,7 +31,7 @@ class HandoverInbox:
             from .handover_transport import fetch
             from .security import write_private
             status_path=self.directory/'handover-fetch-status.json'
-            previous=json.loads(status_path.read_text()) if status_path.exists() else {}
+            previous=json.loads(status_path.read_text(encoding='utf-8-sig')) if status_path.exists() else {}
             attempt={**previous,'state':'fetching','lastAttemptAt':datetime.now(timezone.utc).isoformat()}
             write_private(status_path,attempt)
             try:
@@ -49,13 +49,13 @@ class HandoverInbox:
         extra={}
         for name,key in [('handover-fetch-status.json','fetchStatus'),('handover-schedule.json','schedule')]:
             path=self.directory/name
-            if path.exists():extra[key]=json.loads(path.read_text())
+            if path.exists():extra[key]=json.loads(path.read_text(encoding='utf-8-sig'))
         receipt = self.root/'receipt.json'
         if not receipt.is_file():
             return {**extra,'state':'empty','activationAvailable':False,'fetchConfigured':(self.directory/'handover-source.json').is_file()}
         info = json.loads(receipt.read_text(encoding='utf-8'))
         report = self.root/'verified.json'
-        result = json.loads(report.read_text()) if report.exists() else {'state':'received'}
+        result = json.loads(report.read_text(encoding='utf-8-sig')) if report.exists() else {'state':'received'}
         return {**result,**extra,'sourceHost':info['sourceHost'],'receivedAt':info['receivedAt'],
                 'sha256':info['sha256'],'activationAvailable':False,'fetchConfigured':(self.directory/'handover-source.json').is_file()}
 

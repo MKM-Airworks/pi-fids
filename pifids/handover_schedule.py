@@ -28,6 +28,9 @@ class HandoverSchedule:
 
     def start(self):
         if not self.config()['enabled']:return
+        try:
+            if json.loads((self.inbox.directory/'handover-schedule.json').read_text()).get('executor')=='windows-task':return
+        except (OSError,ValueError):pass
         def run():
             while not self.stop.is_set():
                 self.tick()

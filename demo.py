@@ -74,7 +74,7 @@ def build(*, start_daily=False):
 
         def do_GET(self):
             path = urlsplit(self.path).path
-            if path.startswith(('/api/switchover', '/api/handover', '/api/live-cutover', '/api/cutover-peer', '/api/remote-support', '/api/seasonal')):
+            if path.startswith(('/api/switchover', '/api/handover', '/api/live-cutover', '/api/cutover-peer', '/api/pair-worker-check', '/api/remote-support', '/api/seasonal')):
                 return self.send(403, {'error':'Unavailable in the Render demo'})
             if serve_display_download(self, path, packages):
                 return
@@ -132,7 +132,7 @@ def build(*, start_daily=False):
             return super().do_GET()
 
         def do_POST(self):
-            if self.path.startswith(('/api/switchover', '/api/handover', '/api/live-cutover', '/api/cutover-peer', '/api/remote-support', '/api/seasonal')):
+            if self.path.startswith(('/api/switchover', '/api/handover', '/api/live-cutover', '/api/cutover-peer', '/api/pair-worker-check', '/api/remote-support', '/api/seasonal')):
                 return self.send(403, {'error':'Unavailable in the Render demo'})
             if self.headers.get('Origin') != origin:
                 return self.send(403, {'error':'Invalid origin'})
