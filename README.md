@@ -33,3 +33,7 @@ Synchronized the common application from V2 commit `c60cda9`: ROR six-row boards
 The retained paired-control implementation is explicitly lab-provisioned and does not automatically configure the airport 01/02 addresses. See [release boundaries](docs/release-20261207.md) and the [Japanese](docs/operator-quick-guide-ja.md) or [English](docs/operator-quick-guide-en.md) operator guide.
 
 Public download instructions use installer-supplied console URLs rather than customer network assignments. Site-addressed Quick Guides are distributed separately through the customer handover folder.
+
+## Purpose and records
+
+This Render service is exclusively for MKM internal development, demonstrations and preparation of User Guides and other documents. It is not a production airport manager or airport display source. Site-specific IP assignments, terminal connections and operating credentials are managed separately in Google Drive; the hosted application and generic download kits contain no customer operating database or provisioned airport access.
