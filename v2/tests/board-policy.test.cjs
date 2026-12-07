@@ -97,3 +97,18 @@ test('codeshares rotate as one identity at exact interval boundaries without cha
 });
 
 test('belt is optional per arrival terminal and absent on departures',()=>{assert.ok(!p.selectedColumns(null,'arrival').includes('belt'));assert.ok(p.selectedColumns({arrivalColumns:['flight','belt']},'arrival').includes('belt'));assert.ok(!p.selectedColumns({departureColumns:['flight','belt']},'departure').includes('belt'));});
+
+test('ROR reorders only selected landscape columns without changing saved choices',()=>{
+ const config={departureColumns:['scheduled','estimated','destination','airline','flight','gate','remark'],arrivalColumns:['scheduled','estimated','destination','airline','flight','belt','remark']};
+ const before=JSON.stringify(config);
+ assert.deepEqual(p.rorColumns(config,'departure'),['scheduled','estimated','airline','flight','destination','gate','remark']);
+ assert.deepEqual(p.rorColumns(config,'arrival'),['scheduled','estimated','airline','flight','destination','belt','remark']);
+ assert.deepEqual(p.selectedColumns(config,'departure'),['scheduled','estimated','destination','airline','flight','gate','remark']);
+ assert.equal(JSON.stringify(config),before);
+});
+test('ROR flight identity keeps the carrier left and the complete flight number right',()=>{
+ for(const [raw,code,number] of [['CI27','CI','27'],['UA158','UA','158'],['PR514','PR','514'],['7C0140','7C','0140'],['U2123','U2','123'],['JAL123','JAL','123'],['UA 001A','UA','001A']])assert.deepEqual(p.splitFlightNumber(raw),{code,number});
+ assert.deepEqual(p.splitFlightNumber('TEST'),{code:'',number:'TEST'});
+ const flight={flightNumber:'UA143',codeshareFlights:['NH6466']};
+ assert.deepEqual(p.splitFlightNumber(p.codeshareNumber(flight,{codeshareInterval:5},5000)),{code:'NH',number:'6466'});
+});

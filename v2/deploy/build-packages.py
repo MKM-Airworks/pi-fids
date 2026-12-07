@@ -22,6 +22,7 @@ WINDOWS_SCRIPTS = {
                 'Prepare-Display.ps1', 'Prepare-Recovery.ps1', 'Start-Recovered-Manager.ps1',
                 'Backup-Recovery-ja-en.md'),
     'Display': ('Install-Display.cmd', 'Install-Display.ps1', 'Run-Receiver.pyw',
+                'Configure-DisplayPower.ps1', 'USB-INSTALL-ja.md', 'USB-INSTALL-en.md',
                 'Open-Display.ps1', 'Hide-Taskbar.ps1', 'Update-DisplayStartup.cmd',
                 'Update-DisplayStartup.ps1'),
 }
@@ -30,6 +31,10 @@ WINDOWS_SCRIPTS = {
 def populate(root, role, download_files):
     shutil.copytree(V2 / 'pifids', root / 'v2/pifids',
                     ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+    (root / 'guides').mkdir()
+    for language in ('ja', 'en'):
+        guide = 'operator-quick-guide-' + language + '.md'
+        shutil.copy2(V2 / 'docs' / guide, root / 'guides' / guide)
     if role == 'Manager':
         (root / 'downloads').mkdir()
         for file in download_files:
@@ -43,6 +48,11 @@ def ubuntu(output, role, version, displays=()):
         populate(root, role, displays)
         for name_in in ('install.py', 'launch.py'):
             shutil.copy2(UBUNTU / name_in, root)
+        if role == 'Display':
+            for name_in in ('Install-Display.sh', 'setup-display.py', 'configure-display-system.py',
+                            'USB-INSTALL-ja.md', 'USB-INSTALL-en.md'):
+                shutil.copy2(UBUNTU / name_in, root)
+            (root / 'Install-Display.sh').chmod(0o755)
         shutil.copy2(UBUNTU / (role.lower()+'.html'), root / 'START-HERE.html')
         (root / 'ROLE').write_text(role.lower(), encoding='utf-8')
         path = output / (name + '.tar.gz')
@@ -82,7 +92,8 @@ def windows(output, role, version, runtime, displays=(), initial_admin=None):
         populate(root, role, displays)
         for filename in WINDOWS_SCRIPTS[role]:
             shutil.copy2(SETUP / filename, root)
-        shutil.copy2(SETUP / 'START-HERE.html', root)
+        guide = 'DISPLAY-START-HERE.html' if role == 'Display' else 'START-HERE.html'
+        shutil.copy2(SETUP / guide, root / 'START-HERE.html')
         if role=='Manager':
             (root/'INITIAL-LOGIN.html').write_text(initial_login_page(initial_admin),encoding='utf-8')
             if initial_admin is not None:

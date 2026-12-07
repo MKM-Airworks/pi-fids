@@ -72,3 +72,101 @@ body[data-orientation=portrait] #titlePictogram{font-size:clamp(22px,4vw,56px)}
 .board-heading{display:flex;align-items:center;gap:.65em;min-width:0}.board-heading h1{margin:0}
 
 .footer-connection-date{display:flex;align-items:center;gap:1.2em}#connectionStatus{font-weight:600;white-space:nowrap}#connectionStatus.on-line{color:#80ef9d}#connectionStatus.off-line{color:#ffdc65}
+
+#sourceManager.online{color:#80ef9d}#sourceManager.offline{color:#fff}#sourceManager{white-space:nowrap}
+
+/* ROR landscape: six-row blue/cyan board matching the airport reference. */
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup){
+ --ror-navy:#071b84;--ror-cyan:#08b7ef;--ror-yellow:#ecf44b;
+ background:var(--ror-navy);font-family:Arial,"Noto Sans CJK JP",sans-serif;
+}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) header{
+ flex:0 0 14vh;min-height:0;padding:1vh 2vw;gap:2vw;border:0;
+ background:linear-gradient(180deg,#152e9e 0%,#071573 100%);
+}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) header h1{
+ font-size:clamp(36px,5.5vw,112px);font-weight:700;line-height:1.05;
+}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) #clock{
+ font-size:clamp(36px,5.7vw,118px);font-weight:700;line-height:1;
+}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) #titlePictogram{
+ width:1.15em;height:1.15em;font-size:clamp(36px,5vw,102px);color:#061c1f;
+ background:#e9f329;border:3px solid #172529;border-radius:2px;
+}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) header>#airportLogo{display:none}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .board-heading{gap:1.3vw}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) main{overflow:hidden}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) #board{background:var(--ror-navy);overflow:hidden}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board{
+ height:100%;font-size:clamp(22px,3.45vw,70px);table-layout:fixed;
+ color:white;background:var(--ror-navy);
+}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board th{
+ width:auto!important;height:7vh;box-sizing:border-box;padding:.5vh .75vw;
+ background:var(--ror-cyan);color:var(--ror-yellow);font-size:.61em;font-weight:700;
+ white-space:nowrap;overflow:hidden;text-overflow:clip;text-align:center;
+}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board td{
+ height:calc((100vh - 30vh) / 6);padding:.5vh 1.25vw;
+ font-size:1em;font-weight:700;line-height:1.1;color:#fff;
+}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board tbody tr:nth-child(odd){background:var(--ror-navy)}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board tbody tr:nth-child(even){background:var(--ror-cyan)}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board td[data-column=estimated]{color:#fff}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board td[data-column=destination]{font-size:.70em;padding-left:1.0vw}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board td[data-column=gate],
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board td[data-column=belt]{text-align:center}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board td[data-column=remark]{font-size:.72em}
+.ror-flight-identity{display:flex;align-items:center;justify-content:space-between;gap:.5em;width:100%;min-width:0}
+.ror-flight-code{flex:none;text-align:left}.ror-flight-number{min-width:0;text-align:right;overflow:hidden;text-overflow:ellipsis}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board td.airline-logo-cell{padding:0 .3vw!important;background:#fff}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .airline-logo-cell .flight-logo{height:9vh;max-height:9vh;object-fit:contain}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) #displayFooter{
+ flex:0 0 9vh;position:relative;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto;
+ padding:.8vh 1.4vw;gap:1vw;background:var(--ror-navy);color:#fff;
+}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) #footerAirport{
+ grid-column:2;grid-row:1;justify-self:end;align-self:end;
+ font-size:clamp(15px,1.85vw,38px);font-weight:600;white-space:nowrap;
+}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .footer-connection-date{
+ grid-column:1;grid-row:1;justify-self:start;align-self:end;gap:.8em;flex-wrap:wrap;
+ font-size:clamp(11px,1.05vw,22px);
+}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) #pageIndicator{
+ position:absolute;left:50%;bottom:.8vh;transform:translateX(-50%);font-size:clamp(11px,1vw,20px);
+}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board tr:not(.empty-flight-row) td[data-column=airline]{font-size:.45em;white-space:normal;text-align:center;background:#fff;color:#102b60}
+
+/* Keep current longest English name, Taipei (Taoyuan), on one line.
+   Measure actual overflow so longer translations and future names can scroll. */
+.ror-destination{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:clip}
+.ror-destination>span{display:inline-block;white-space:nowrap}
+.ror-destination.is-scrolling>span{animation:ror-destination-scroll var(--destination-duration,10s) linear infinite}
+@keyframes ror-destination-scroll{0%,15%{transform:translateX(0)}70%,85%{transform:translateX(var(--destination-travel))}100%{transform:translateX(0)}}
+@media(prefers-reduced-motion:reduce){.ror-destination.is-scrolling{overflow-x:auto}.ror-destination.is-scrolling>span{animation:none}}
+
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board td[data-column=scheduled],
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board td[data-column=estimated]{font-size:.82em;padding-left:.8vw;padding-right:.8vw}
+
+/* Supplied airport artwork, kept intact on a white footer plinth. */
+body[data-airport=ROR][data-mode=board] #footerAirport:has(.ror-airport-footer-logo){background:#fff;padding:.35vh .65vw;box-sizing:border-box;align-self:center;line-height:0;max-width:23vw}
+.ror-airport-footer-logo{display:block;width:auto;height:7vh;max-width:21vw;object-fit:contain}
+
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) #footerAirport{grid-column:1;justify-self:start}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .footer-connection-date{grid-column:2;justify-self:end}
+
+/* Center origin/destination labels; overflowing names scroll from their start. */
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board td[data-column=destination]{text-align:center;padding-left:1vw;padding-right:1vw}
+.ror-destination.is-scrolling{text-align:left}
+
+/* Fill the existing cells without changing row height or source artwork. */
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .airline-logo-cell:has(.flight-logo[data-airline=CI]),
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .airline-logo-cell:has(.flight-logo[data-airline=QF]){position:relative;overflow:hidden}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .airline-logo-cell .flight-logo[data-airline=QF]{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .airline-logo-cell .flight-logo[data-airline=CI]{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:120%;max-width:none;height:auto;max-height:none;object-fit:contain}
+
+/* Other supplied logos use the full existing cell; keep NH and BC sizing intact. */
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .airline-logo-cell:has(.flight-logo:is([data-airline=UA],[data-airline=PR],[data-airline=HB],[data-airline=HX],[data-airline=JL],[data-airline=KR],[data-airline=ON])){position:relative;overflow:hidden}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .airline-logo-cell .flight-logo:is([data-airline=UA],[data-airline=PR],[data-airline=HB],[data-airline=HX],[data-airline=JL],[data-airline=KR],[data-airline=ON]){position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain}

@@ -411,8 +411,8 @@ class Store:
             if prior and kind!='legacy' and prior[0]!=kind:raise ValueError('Image already registered in another category')
             count = db.execute('SELECT count(*) FROM assets WHERE airport=?', (airport,)).fetchone()[0]
             exists = db.execute('SELECT 1 FROM assets WHERE airport=? AND digest=?', (airport,digest)).fetchone()
-            if count >= 30 and not exists:
-                raise ValueError('Prototype limit: 30 images per airport')
+            if count >= 100 and not exists:
+                raise ValueError('Image limit: 100 images per airport')
             db.execute('INSERT OR IGNORE INTO assets VALUES (?,?,?,?,?)', (airport,digest,name,mime,body))
             if kind!='legacy':
                 db.execute('INSERT OR REPLACE INTO asset_kinds VALUES (?,?,?)',(airport,digest,kind))

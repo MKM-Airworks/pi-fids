@@ -29,6 +29,9 @@
  }
  const columns=['scheduled','estimated','destination','airline','flight','gate','belt','remark'];
  function selectedColumns(config,direction){const chosen=config?.[direction+'Columns'];return Array.isArray(chosen)&&chosen.length?columns.filter(x=>chosen.includes(x)&&(direction==='arrival'||x!=='belt')):columns.filter(x=>x!=='belt');}
+ // ROR landscape presentation preserves each terminal's selected columns.
+ function rorColumns(config,direction){const selected=selectedColumns(config,direction);return ['scheduled','estimated','airline','flight','destination','gate','belt','remark'].filter(key=>selected.includes(key));}
+ function splitFlightNumber(value){const text=String(value||'').trim().toUpperCase(),match=text.match(/^([A-Z0-9]{2,3}?)\s*(\d[A-Z0-9]*)$/);return match?{code:match[1],number:match[2]}:{code:'',number:text};}
  function synchronizedClock(utcNow,wallNow=Date.now(),monotonicNow=0){const epoch=Date.parse(utcNow);if(!Number.isFinite(epoch))throw Error('Invalid clock');return {now:mono=>epoch+mono-monotonicNow,offset:epoch-wallNow};}
  function language(config,now=Date.now()){const languages=config?.languages?.length?config.languages:['en','ja'];const interval=config?.languageInterval||8;return languages[Math.floor(now/1000/interval)%languages.length];}
  function codeshareNumber(flight,config={},now=Date.now()){
@@ -39,7 +42,7 @@
   const interval=Number.isInteger(config?.codeshareInterval)&&config.codeshareInterval>=3&&config.codeshareInterval<=60?config.codeshareInterval:5;
   return numbers[Math.floor(now/1000/interval)%numbers.length];
  }
- const api={codeshareNumber,language,configureTimezone,synchronizedClock,today,timestamp,effective,deadline,visible,columns,selectedColumns};
+ const api={rorColumns,splitFlightNumber,codeshareNumber,language,configureTimezone,synchronizedClock,today,timestamp,effective,deadline,visible,columns,selectedColumns};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  else root.BoardPolicy=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

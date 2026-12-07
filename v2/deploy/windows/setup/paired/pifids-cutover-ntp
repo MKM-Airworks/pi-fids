@@ -1,0 +1,10 @@
+#!/usr/bin/python3
+"""Root helper: exactly two fixed NTP sources; no arbitrary file/command input."""
+from pathlib import Path
+import sys,subprocess,datetime,shutil
+if len(sys.argv)!=2 or sys.argv[1] not in ('192.168.0.157','192.168.0.75'):sys.exit(64)
+p=Path('/etc/systemd/timesyncd.conf.d/99-pifids-cutover.conf');p.parent.mkdir(parents=True,exist_ok=True)
+if p.exists():
+ b=Path('/var/lib/pifids-cutover/backups');b.mkdir(parents=True,exist_ok=True);shutil.copy2(p,b/(datetime.datetime.now().strftime('%Y%m%d-%H%M%S')+'.conf'))
+t=p.with_suffix('.pending');t.write_text('[Time]\nNTP=\nNTP='+sys.argv[1]+'\nFallbackNTP=\nRootDistanceMaxSec=30\n');t.chmod(0o644);t.replace(p)
+subprocess.run(['systemctl','restart','systemd-timesyncd'],check=True,timeout=20)

@@ -12,6 +12,12 @@ Airport flight boards and check-in/gate signage management. V2 development and s
 - [Windowsセットアップの概要 / Windows setup overview](v2/deploy/windows/setup/README-ja.md)
 - [V2の概要 / V2 overview](v2/README.md)
 
+## オペレーター用 / For operators
+
+- [Quick Guide 日本語](v2/docs/operator-quick-guide-ja.md)
+- [Operator Quick Guide English](v2/docs/operator-quick-guide-en.md)
+- [更新内容・検証範囲 / Release notes and validation](v2/docs/release-20261207.md)
+
 ## V2でできること / Features
 
 - 管理PCから出発・到着便一覧、ロゴ、カウンター・ゲート画像を管理
@@ -26,9 +32,9 @@ Flight boards, airline logos, counter/gate signage, registered terminal manageme
 
 ## 現在の状態 / Status
 
-**試験版です。新規PCへの一括導入と再起動検収は未完了です。** 現在稼働している試験環境への上書き導入には使わないでください。Windows用の配布はZIP形式のセミインストーラーです。旧未署名EXE形式は廃止しました。
+**V2配布版 v2-20261207.1。ROR実機で確認した表示・通信復帰・USB導入の修正を統合しています。新しく再構築した配布物の現地導入検収は別途実施してください。** 現在稼働している試験環境への上書き導入には使わないでください。Windows用の配布はZIP形式のセミインストーラーです。旧未署名EXE形式は廃止しました。
 
-**Preview: end-to-end installation and restart acceptance on a new PC remain to be completed.** Do not install over the existing working trial environment. Windows distribution uses ZIP setup; the previous unsigned installer EXE has been retired.
+**V2 distribution v2-20261207.1 consolidates ROR-verified display, recovery and USB-setup changes. Complete site installation acceptance separately for newly rebuilt kits.** Do not install over the existing working trial environment. Windows distribution uses ZIP setup; the previous unsigned installer EXE has been retired.
 
 端末専用接続ファイル・運用認証情報・運用DBは公開配布物やGitへ含めません。設置担当者向けの非公開Windows管理PC用ZIPだけに、別途指定した初期管理者情報を組み込めます。ファイル名の `-private-` と `INITIAL-LOGIN.html` を確認し、公開版と区別して保管します。MKM Flight Webの利用権限・接続設定は別途必要です。
 
