@@ -1,6 +1,6 @@
 # Pi-FIDS V2 — ROR Render demo
 
-Separate Linux demo only. Do not deploy this as a Windows update, reuse production credentials, or point production displays at it. Shares the common Pi-FIDS V2 application synchronized from develop/v2 commit a1081a8, with a demo-specific entry point and controls. The default demo arrivals board shows baggage belt instead of gate. Credential-free Windows manager/display and Ubuntu display kits are built separately for download.
+Separate Linux demo only. Do not deploy this as a Windows update, reuse production credentials, or point production displays at it. Shares the common Pi-FIDS V2 application synchronized from develop/v2 commit c3fa625, with a demo-specific entry point and controls. The default demo arrivals board shows baggage belt instead of gate. Credential-free Windows manager/display and Ubuntu display kits are built separately for download.
 
 Create a separate Render Blueprint from this directory as the repository root. It requests a paid single-instance Python web service and a dedicated persistent disk. Set DEMO_ORIGIN to the final HTTPS service origin; set a demo-admin password of at least 12 characters and a distinct random URL-safe display token (32–128 characters). Configure ROR_FDD_ORIGIN and the ROR organization/airport UUIDs. Set ROR_FDD_TOKEN to a separately issued, ROR-only, pi-fids read-only token. Enter secrets in Render; do not commit them. Production schedules are fetched read-only; preview releases are rejected.
 
@@ -28,6 +28,6 @@ Distribution version: `v2-20261207.1`, with Japanese and English guides in all k
 
 ## Shared update — 2026-12-07
 
-Synchronized the common application from V2 commit `a1081a8`: ROR six-row boards, centered/scrolling destinations, lower-left airport logo, 100-image limit, HTTP-safe preview recovery and current Windows/Ubuntu USB entry points. Separate Japanese and English operator Quick Guides are included in the source and download kits. The existing hosted database, upstream settings, demo credentials and seasonal edits are retained. The HTTPS wrapper continues to block OS/remote-support/handover routes, including the new worker diagnostic route. The update does not provision airport peers or alter airport PCs.
+Synchronized the common application from V2 commit `c3fa625`: ROR six-row boards, centered/scrolling destinations, lower-left airport logo, 100-image limit, HTTP-safe preview recovery and current Windows/Ubuntu USB entry points. Separate Japanese and English operator Quick Guides are included in the source and download kits. The existing hosted database, upstream settings, demo credentials and seasonal edits are retained. The HTTPS wrapper continues to block OS/remote-support/handover routes, including the new worker diagnostic route. The update does not provision airport peers or alter airport PCs.
 
 The retained paired-control implementation is explicitly lab-provisioned and does not automatically configure the airport 01/02 addresses. See [release boundaries](docs/release-20261207.md) and the [Japanese](docs/operator-quick-guide-ja.md) or [English](docs/operator-quick-guide-en.md) operator guide.
