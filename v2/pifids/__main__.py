@@ -212,6 +212,7 @@ if __name__ == '__main__':
     if args.lan_port and not (args.auth_config or args.feed_config):
         parser.error('LAN feed requires --auth-config')
     store = Store(args.database)
+    site = {}
     if args.site_config:
         site=json.loads(Path(args.site_config).read_text(encoding='utf-8'))
         store.configure_site(site['airport'],site['timezone'])
@@ -251,7 +252,8 @@ if __name__ == '__main__':
     manager_lan_server=None
     if args.manager_lan_host:
         from .manager_network import create_listener
-        manager_lan_server=create_listener(args.manager_lan_host,args.manager_lan_subnet,args.manager_lan_port,bool(args.auth_config),management)
+        manager_lan_server=create_listener(args.manager_lan_host,args.manager_lan_subnet,args.manager_lan_port,bool(args.auth_config),management,
+                                           additional_subnets=site.get('managementLan', {}).get('additionalAllowedSubnets', []))
     if args.lan_port:
         lan_server = ThreadingHTTPServer((args.lan_host, args.lan_port), feed_handler(store, terminal_security if args.auth_config else security, args.download_directory))
         threading.Thread(target=lan_server.serve_forever, daemon=True).start()

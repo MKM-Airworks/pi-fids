@@ -64,3 +64,8 @@ Delay past midnight: keep the original service date and set the estimated/actual
 
 See Pi-FIDS V2 User Guide English v1.2 for detailed operations. Terminal enrollment, image registration, user/time management and recovery are administrator tasks.
 
+
+For an authenticated LAN console, the site administrator can add routed client networks
+to `managementLan.additionalAllowedSubnets` in the manager's `data/site.json`.
+Use a JSON array of private IPv4 CIDRs. The existing `allowedSubnet` continues to
+cover the local interface. Restart the manager after editing the site configuration.
