@@ -81,7 +81,7 @@ class TimedSupport:
         except ValueError:return {'timed':True,'available':False,'active':False,'state':'unavailable','canReconnect':False,'profiles':[]}
 
     def start(self, profile, minutes):
-        if not isinstance(profile,str) or type(minutes) is not int or not 5<=minutes<=60:
+        if not isinstance(profile,str) or type(minutes) is not int or not (5<=minutes<=60 or minutes==120):
             raise ValueError('Invalid maintenance network or duration')
         return self.request('/start',{'profile':profile,'minutes':minutes})
 

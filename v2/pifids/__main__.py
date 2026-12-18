@@ -100,7 +100,12 @@ def handler(store, upstream=None, os_clock=None):
                 self.send(200,result)
             elif url.path == '/api/registry':
                 try:
-                    self.send(200, registry.listing(store,parse_qs(url.query).get('airport',['SHI'])[0]))
+                    airport = parse_qs(url.query).get('airport',['SHI'])[0]
+                    result = registry.listing(store, airport)
+                    if hasattr(store, 'feed_activity'):
+                        from .manager_identity import identity
+                        result['terminalHealth'] = store.feed_activity.status(airport, identity(store.path)['role'])
+                    self.send(200, result)
                 except ValueError as error:
                     self.send(400, {'error':str(error)})
             elif url.path == '/api/display':

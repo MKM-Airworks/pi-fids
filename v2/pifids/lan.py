@@ -2,6 +2,8 @@
 import html as html_tools
 import json
 import logging
+import threading
+import time
 import subprocess
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -316,7 +318,30 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
     return ManagerHandler
 
 
+
+class FeedActivity:
+    """Successful terminal responses observed by this manager process."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.started = time.monotonic()
+        self.seen = {}
+
+    def received(self, airport, display_id):
+        with self.lock:
+            self.seen[airport, display_id] = time.monotonic()
+
+    def status(self, airport, role):
+        if role != 'primary':
+            return {'observing': False, 'online': []}
+        with self.lock:
+            now = time.monotonic()
+            online = [display for (site, display), last in self.seen.items()
+                      if site == airport and now - last <= 60]
+            return {'observing': now - self.started >= 60, 'online': online}
+
+
 def feed_handler(store, security, download_directory=None):
+    store.feed_activity = FeedActivity()
     if download_directory is None:
         bundled = ROOT.parents[1] / 'downloads'
         if bundled.is_dir():
@@ -343,7 +368,9 @@ def feed_handler(store, security, download_directory=None):
                 feed = store.feed(airport, display_id)
                 feed['managerIdentity'] = manager_identity(store.path)
                 if url.path == '/api/feed':
-                    return self.send(200, feed)
+                    self.send(200, feed)
+                    store.feed_activity.received(airport, display_id)
+                    return
                 digest = query.get('id', [''])[0]
                 references = {(feed['control'].get('signage') or {}).get('defaultImage',''), feed['control']['logo'], feed['control']['image'], (feed['control'].get('board') or {}).get('logo','')} | {flight.get('airlineLogo', '') for flight in feed['flights']} | {item.get('logo','') for item in feed.get('airlineNames',{}).values()}
                 if not digest or digest not in references:
