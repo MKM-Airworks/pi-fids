@@ -296,7 +296,13 @@ function namedOptions(id,items,valueKey,blank){
 }
 async function refreshRegistry(a){
  const response=await fetch('/api/registry?airport='+encodeURIComponent(a));if(!response.ok)throw Error('Could not load terminals and layouts');
- if(a!==$('airport').value)return;registryState=await response.json();
+ const {terminalHealth: health, ...registry} = await response.json();
+ if(a!==$('airport').value)return;
+ registryState=registry;
+ terminalHealth=health;
+ terminalHealthAt=performance.now();
+ if(a==='ROR') registryState.terminals.sort(compareTerminalIds);
+ updateTerminalBadges();
  namedOptions('registeredTerminal',registryState.terminals,'displayId','新しい端末');
  namedOptions('registeredProfile',registryState.profiles,'name','新しい表示画面');
  const signageTerminals=registryState.terminals.filter(x=>x.usage==='signage');
@@ -406,6 +412,30 @@ if(manager){
  window.addEventListener('managerlanguagechange',refreshAirportCodes);
 }
 
+
+function compareTerminalIds(a, b) {
+ const key = id => /^RORF(CA|GE|AR|DE)([0-9]+)$/.exec(id);
+ const groups = ['CA', 'GE', 'AR', 'DE'];
+ const x = key(a.displayId), y = key(b.displayId);
+ if (x && y) return groups.indexOf(x[1])-groups.indexOf(y[1]) || Number(x[2])-Number(y[2]);
+ if (x || y) return x ? -1 : 1;
+ return a.displayId.localeCompare(b.displayId, undefined, {numeric:true});
+}
+
+let terminalHealth = null, terminalHealthAt = 0;
+function updateTerminalBadges() {
+ const fresh = performance.now()-terminalHealthAt < 15000;
+ const online = new Set(fresh ? terminalHealth?.online : []);
+ for (const badge of document.querySelectorAll('[data-terminal-health]')) {
+  const id = badge.dataset.terminalHealth;
+  const status = online.has(id) ? 'On-Line' : fresh && terminalHealth?.observing ? 'Off-Line' : 'Unknown';
+  const label = status === 'Unknown' && $('managerLanguage').value !== 'en' ? '状態未確認' : status;
+  badge.textContent = '● '+label;
+  badge.style.color = {'On-Line':'#16803b','Off-Line':'#995900',Unknown:'#68717a'}[status];
+ }
+}
+if (manager) setInterval(updateTerminalBadges, 5000);
+
 function renderTerminalLists(){
  const language=$('managerLanguage').value;
  const key=JSON.stringify([registryState,language]);
@@ -418,7 +448,12 @@ function renderTerminalLists(){
   const head=table.createTHead().insertRow();
   for(const label of ['端末名','端末ID','現在の表示','操作']){const th=document.createElement('th');th.textContent=mt(label);head.append(th);}
   for(const t of items){const row=table.insertRow();for(const value of [t.name,t.displayId,current(t)+(t.signage?.start?' · '+(t.signage.date||mt('毎日'))+' '+t.signage.start+'–'+t.signage.end:'')])row.insertCell().textContent=value;
+   const badge=document.createElement('small');
+   badge.dataset.terminalHealth=t.displayId;
+   badge.style.display='block';
+   row.cells[1].append(badge);
    const cell=row.insertCell();
+   if(signage && t.usage!=='signage') continue;
    function button(label,action){const b=document.createElement('button');b.type='button';b.textContent=mt(label);b.onclick=action;cell.append(b);}
    if(signage){cell.classList.add('signage-actions');const select=document.createElement('select');const fallbackOption=document.createElement('option');fallbackOption.value='';fallbackOption.textContent=mt('Default画像');select.append(fallbackOption);for(const profile of registryState.profiles){const option=document.createElement('option');option.value=profile.name;option.textContent=profile.name;select.append(option);}select.value=t.profileName||'';cell.append(select);const inputs={};for(const [name,label,type] of [['start','表示開始','time'],['end','表示終了','time'],['date','表示日（空欄なら毎日）','date']]){const wrapper=document.createElement('label');wrapper.textContent=mt(label);const input=document.createElement('input');input.type=type;input.value=t.signage?.[name]||'';input.setAttribute('aria-label',mt(label));inputs[name]=input;wrapper.append(input);cell.append(wrapper);}
     button('表示を切り替える',async()=>{try{await post('/api/signage',{airport:$('airport').value,displayId:t.displayId,profileName:select.value,...Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value]))});signageViewedTerminal='';$('message').textContent=mt('表示を切り替えました。対象画面を確認してください。');}catch(e){$('message').textContent=e.message;}});
@@ -429,8 +464,9 @@ function renderTerminalLists(){
    }
   }container.append(table);
  }
- make('signageTerminalList',registryState.terminals.filter(t=>t.usage==='signage'),true);
+ make('signageTerminalList',registryState.terminals.filter(t=>t.usage==='signage' || ($('airport').value==='ROR' && /^RORF(AR|DE|CA|GE)[0-9]+$/.test(t.displayId))),true);
  make('settingsTerminalList',registryState.terminals,false);
+ updateTerminalBadges();
 }
 
 function renderWebSync(result){

@@ -69,3 +69,14 @@ For an authenticated LAN console, the site administrator can add routed client n
 to `managementLan.additionalAllowedSubnets` in the manager's `data/site.json`.
 Use a JSON array of private IPv4 CIDRs. The existing `allowedSubnet` continues to
 cover the local interface. Restart the manager after editing the site configuration.
+
+The terminal ID in display management includes a feed status indicator. On-Line
+means the primary manager successfully served an authenticated feed to that
+terminal within 60 seconds. Off-Line means no successful feed in the window.
+A standby manager, or a newly started manager without a full observation window,
+shows Unknown where it cannot confirm the status. The indicator describes feed
+delivery; a terminal can continue displaying its cached data offline.
+
+Timed Remote Support also offers 120 minutes when the site Windows support broker
+has the matching 120-minute update. The existing expiration and disconnect
+behavior applies.
