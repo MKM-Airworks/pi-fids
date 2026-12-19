@@ -4,6 +4,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 import demo
+import sqlite3
 
 class TestDemo(unittest.TestCase):
  def test_import_and_switch(self):
@@ -34,6 +35,12 @@ class TestDemo(unittest.TestCase):
         origin='https://demo.example'
         env=dict(DEMO_ORIGIN=origin,DEMO_DATA_DIR=tmp,DEMO_ADMIN_PASSWORD='test-password-only',DEMO_DISPLAY_TOKEN='D'*40,ROR_FDD_TOKEN=upstream_token,ROR_FDD_ORIGIN='https://fixture.example',ROR_FDD_ORG_ID=scope['organizationId'],ROR_FDD_AIRPORT_ID=scope['airportId'])
         with patch.dict(os.environ,env),patch.object(Upstream,'connection',local):
+          with sqlite3.connect(os.path.join(tmp,'demo.sqlite')) as db:
+            db.execute('CREATE TABLE demo_seasonal_edits(source TEXT,flight_id TEXT,effective TEXT,base TEXT,changes TEXT,PRIMARY KEY(source,flight_id,effective))')
+            db.execute("INSERT INTO demo_seasonal_edits VALUES ('CSV','legacy-row','2030-01-01','{}','{}')")
+          demo.build()
+          with sqlite3.connect(os.path.join(tmp,'demo.sqlite')) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM seasonal_edits WHERE flight_id='legacy-row'").fetchone(), (1,))
           with ThreadingHTTPServer(('127.0.0.1',0),demo.build()) as s:
             threading.Thread(target=s.serve_forever,daemon=True).start()
             def req(path,data=None,**headers):
@@ -47,21 +54,33 @@ class TestDemo(unittest.TestCase):
                 code,_,cookie=req('/api/login',dict(username='demo-admin',password=env['DEMO_ADMIN_PASSWORD']))
                 self.assertEqual(code,200);self.assertIn('Secure',cookie)
                 auth={'Cookie':cookie.split(';')[0]}
-                for endpoint in ('remote-support/reconnect','live-cutover/promote','handover/fetch','cutover-peer/promote','switchover/start','pair-worker-check','seasonal/save'):
+                for endpoint in ('remote-support/reconnect','live-cutover/promote','handover/fetch','cutover-peer/promote','switchover/start','pair-worker-check'):
                     self.assertEqual(req('/api/'+endpoint,{},**auth)[0],403)
                 html=req('/',**auth)[1]
                 self.assertEqual(req('/api/pair-worker-check', **auth)[0],403)
                 self.assertNotIn(b'/static/switchover.js',html)
                 self.assertNotIn(b'/static/remote-support.js',html)
                 self.assertIn(b'/static/manager-controls.js',html)
+                self.assertIn(b'id="csvPanel"',html)
+                self.assertTrue(req('/downloads/seasonal-schedule-template.csv',**auth)[1].rstrip().endswith(b',gate'))
+                self.assertEqual(req('/api/users',dict(airport='ROR',action='create',username='operator',password='test-operator-only',role='operator'),**auth)[0],200)
+                _,_,op_cookie=req('/api/login',dict(username='operator',password='test-operator-only'))
+                op={'Cookie':op_cookie.split(';')[0]}
+                op_html=req('/',**op)[1]
+                self.assertNotIn(b'id="csvPanel"',op_html)
+                self.assertNotIn(b'/static/seasonal.js',op_html)
+                self.assertLess(op_html.index(b'id="flightsPanel"'),op_html.index(b'id="upstreamPanel"'))
+                self.assertEqual(req('/api/seasonal',**op)[0],403)
+                self.assertEqual(req('/api/schedules/csv/import',dict(airport='ROR'),**op)[0],403)
+                self.assertEqual(req('/downloads/seasonal-schedule-template.csv',**op)[0],403)
                 for endpoint,data in [('check',dict(airport='ROR')),('import',dict(airport='ROR',serviceDate=day,expectedDraftRevision=0,webVersion=1))]:
                     r=req('/api/upstream/'+endpoint,data,**auth);self.assertEqual(r[0],200,r)
                 self.assertEqual(req('/api/publish',dict(airport='ROR'),**auth)[0],200)
                 code, raw_schedule, _ = req('/api/demo-seasonal', **auth)
                 self.assertEqual(code, 200, raw_schedule)
-                self.assertIn(b'demo-seasonal.js', req('/', **auth)[1])
+                self.assertIn(b'/static/seasonal.js', req('/', **auth)[1])
                 schedule = json.loads(raw_schedule)
-                from seasonal_editor import FIELDS
+                from pifids.seasonal_editor import FIELDS
                 fields = {key:schedule['flights'][0].get(key, '') for key in FIELDS}
                 fields['scheduledTime'] = '20:00'
                 edit = dict(id='demo', revision=schedule['revision'], fields=fields, serviceDate=tomorrow)
@@ -88,7 +107,7 @@ class TestDemo(unittest.TestCase):
                 from pifids.daily import DailySchedules
                 from pifids.store import Store
                 from pifids.upstream import Upstream
-                from seasonal_editor import SeasonalEditor
+                from pifids.seasonal_editor import SeasonalEditor
                 from pathlib import Path
                 store = Store(str(Path(tmp) / 'demo.sqlite'))
                 store.installed_airport = 'ROR'

@@ -2,6 +2,8 @@
 import html as html_tools
 import json
 import logging
+import threading
+import time
 import subprocess
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -70,17 +72,23 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
                 style='<link rel="stylesheet" href="/static/manager.css">'
                 html=html.replace(style,style+'<link rel="stylesheet" href="/static/seasonal.css">',1)
                 html=html.replace('<h2>便の管理</h2>','<h2>当日便の管理</h2>',1)
-                anchor='<div id="seasonalCsvPreview">'
-                html=html.replace(anchor,'<p><a href="/downloads/seasonal-schedule-template.csv">CSVテンプレートをダウンロード / Download CSV template</a></p>'+anchor,1)
                 if terminal_source:
                     url = html_tools.escape(validate_source(terminal_source) + '/downloads', quote=True)
                     anchor = '<div id="settingsTerminalList"'
                     link = f'<p><a class="outline-link" href="{url}" target="_blank" rel="noopener">表示端末アプリの配布ページを開く</a></p>'
                     html=html.replace(anchor,link+anchor,1)
-                role='admin' if identity['role']=='admin' else 'operator'
-                html=html.replace('</body>',f'<script src="/static/seasonal.js" data-role="{role}"></script></body>')
+                if identity['role'] == 'admin':
+                    anchor = '<div id="seasonalCsvPreview">'
+                    html = html.replace(anchor, '<p><a href="/downloads/seasonal-schedule-template.csv">CSVテンプレートをダウンロード / Download CSV template</a></p>' + anchor, 1)
+                    html = html.replace('</body>', '<script src="/static/seasonal.js" data-role="admin"></script></body>', 1)
+                else:
+                    before, card = html.split('<!-- seasonal-csv-start -->', 1)
+                    _, after = card.split('<!-- seasonal-csv-end -->', 1)
+                    html = (before + after).replace('<script src="/static/seasonal-csv.js"></script>', '', 1)
                 return self.send(200,html.encode(),'text/html; charset=utf-8')
             if path == '/downloads/seasonal-schedule-template.csv':
+                if identity['role'] != 'admin':
+                    return self.send(403, {'error':'Administrator access required'})
                 body=seasonal_csv_template()
                 self.send_response(200)
                 self.send_header('Content-Type','text/csv; charset=utf-8')
@@ -217,7 +225,7 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
                 self.wfile.write(b'{}')
                 return
             identity=security.identity(self.headers)
-            operator_paths={'/api/flights','/api/flights/update','/api/flights/delete','/api/publish','/api/upstream/check','/api/upstream/import','/api/signage','/api/schedules/csv/preview','/api/schedules/csv/import'}
+            operator_paths={'/api/flights','/api/flights/update','/api/flights/delete','/api/publish','/api/upstream/check','/api/upstream/import','/api/signage'}
             if identity['role']!='admin' and self.path not in operator_paths:
                 return self.send(403,{'error':'Administrator access required'})
             # Inspect airport before the existing write handler consumes the body.
@@ -273,8 +281,12 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
                         job=result['job']
                         store.record_audit(security.config()['airport'],'switchover.rehearsal',job.get('id',''),None,{'state':job['state'],'step':job.get('step'),'completed':job.get('completed',[])})
                         return self.send(200,result)
-                    if self.path in ('/api/seasonal/preview','/api/seasonal/save'):
+                    if self.path in ('/api/seasonal/preview','/api/seasonal/save','/api/seasonal/delete','/api/seasonal/period-preview','/api/seasonal/period-delete'):
                         try:
+                            if self.path in ('/api/seasonal/period-preview','/api/seasonal/period-delete'):
+                                return self.send(200, editor.delete_period(data, apply=self.path.endswith('/period-delete')))
+                            if self.path == '/api/seasonal/delete':
+                                return self.send(200,editor.delete(data))
                             return self.send(200,editor.change(data,save=self.path.endswith('/save')))
                         except DraftConflict as error:
                             return self.send(409,{'error':str(error)})
@@ -316,7 +328,30 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
     return ManagerHandler
 
 
+
+class FeedActivity:
+    """Successful terminal responses observed by this manager process."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.started = time.monotonic()
+        self.seen = {}
+
+    def received(self, airport, display_id):
+        with self.lock:
+            self.seen[airport, display_id] = time.monotonic()
+
+    def status(self, airport, role):
+        if role != 'primary':
+            return {'observing': False, 'online': []}
+        with self.lock:
+            now = time.monotonic()
+            online = [display for (site, display), last in self.seen.items()
+                      if site == airport and now - last <= 60]
+            return {'observing': now - self.started >= 60, 'online': online}
+
+
 def feed_handler(store, security, download_directory=None):
+    store.feed_activity = FeedActivity()
     if download_directory is None:
         bundled = ROOT.parents[1] / 'downloads'
         if bundled.is_dir():
@@ -343,7 +378,9 @@ def feed_handler(store, security, download_directory=None):
                 feed = store.feed(airport, display_id)
                 feed['managerIdentity'] = manager_identity(store.path)
                 if url.path == '/api/feed':
-                    return self.send(200, feed)
+                    self.send(200, feed)
+                    store.feed_activity.received(airport, display_id)
+                    return
                 digest = query.get('id', [''])[0]
                 references = {(feed['control'].get('signage') or {}).get('defaultImage',''), feed['control']['logo'], feed['control']['image'], (feed['control'].get('board') or {}).get('logo','')} | {flight.get('airlineLogo', '') for flight in feed['flights']} | {item.get('logo','') for item in feed.get('airlineNames',{}).values()}
                 if not digest or digest not in references:

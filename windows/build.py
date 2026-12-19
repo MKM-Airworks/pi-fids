@@ -9,7 +9,7 @@ import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = 'v2-20261207.1'
+VERSION = 'v2-20261219.1'
 PYTHON = '3.13.17'
 RUNTIME_URL = f'https://www.python.org/ftp/python/{PYTHON}/python-{PYTHON}-embed-amd64.zip'
 OUTPUT = ROOT / 'dist'
