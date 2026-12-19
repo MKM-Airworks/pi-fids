@@ -17,14 +17,30 @@ def validate_listener(host, subnet, port, authenticated):
     return address,network
 
 
-def create_listener(host, subnet, port, authenticated, manager_handler):
+def client_networks(primary, additional):
+    """Accept only explicit, canonical private IPv4 ranges from site configuration."""
+    if not isinstance(additional, (list, tuple)):
+        raise ValueError('additionalAllowedSubnets must be a list of private IPv4 subnets')
+    networks = [primary]
+    for value in additional:
+        if not isinstance(value, str):
+            raise ValueError('Expected a private IPv4 subnet string')
+        network = ipaddress.IPv4Network(value, strict=True)
+        if not any(network.subnet_of(private) for private in PRIVATE_NETWORKS):
+            raise ValueError('Additional console subnet must be private')
+        networks.append(network)
+    return networks
+
+
+def create_listener(host, subnet, port, authenticated, manager_handler, additional_subnets=()):
     address,network=validate_listener(host,subnet,port,authenticated)
+    networks = client_networks(network, additional_subnets)
     expected=str(address)+':'+str(port)
     class LanManager(manager_handler):
         def allowed(self):
             try:client=ipaddress.ip_address(self.client_address[0])
             except ValueError:return False
-            return client in network and self.headers.get('Host')==expected
+            return any(client in allowed for allowed in networks) and self.headers.get('Host')==expected
         def do_GET(self):
             if not self.allowed():return self.send(403,{'error':'Console LAN access denied'})
             return super().do_GET()

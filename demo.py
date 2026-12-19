@@ -9,12 +9,11 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from pifids.daily import DailySchedules
-from pifids.seasonal_csv import template as seasonal_csv_template
 from pifids.downloads import display_packages, serve_display_download
 from pifids.lan import manager_handler, feed_handler
 from pifids.security import Security, password_hash, write_private
 from pifids.store import Store, DraftConflict
-from seasonal_editor import SeasonalEditor
+from pifids.seasonal_editor import SeasonalEditor
 from pifids.upstream import Upstream
 
 AIRPORT, ZONE, DISPLAY = 'ROR', 'Pacific/Palau', 'ror-demo'
@@ -52,6 +51,11 @@ def build(*, start_daily=False):
                                              product='pi-fids',stationAirport=AIRPORT,timezone=ZONE)))
     upstream = Upstream(store, config)
     editor = SeasonalEditor(store, AIRPORT, upstream)
+    # Older hosted releases stored the same override rows in their own table.
+    with store.connect() as db:
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='demo_seasonal_edits'").fetchone():
+            db.execute("INSERT OR IGNORE INTO seasonal_edits (source,flight_id,effective,base,changes) SELECT source,flight_id,effective,base,changes FROM demo_seasonal_edits")
+            db.execute("ALTER TABLE demo_seasonal_edits RENAME TO demo_seasonal_edits_before_20261219")
     packages = display_packages(ROOT / "dist")
     artwork = {}
     for mode, filename in [('counter','skymark-checkin-test.png'),('gate','skymark-gate-test.png')]:
@@ -72,57 +76,26 @@ def build(*, start_daily=False):
         def send_header(self, key, value):
             super().send_header(key, value+'; Secure' if key.lower()=='set-cookie' else value)
 
+        def send(self, status, body, mime='application/json; charset=utf-8'):
+            if self.path == '/' and mime.startswith('text/html') and isinstance(body, bytes):
+                for script in (b'remote-support.js', b'switchover.js'):
+                    body = body.replace(b'<script src="/static/' + script + b'"></script>', b'')
+                if packages:
+                    anchor = b'<div id="settingsTerminalList"'
+                    link = '<p><a class="outline-link" href="/downloads">表示端末アプリの配布ページを開く</a></p>'
+                    body = body.replace(anchor, link.encode() + anchor, 1)
+            return super().send(status,body,mime)
+
         def do_GET(self):
             path = urlsplit(self.path).path
-            if path.startswith(('/api/switchover', '/api/handover', '/api/live-cutover', '/api/cutover-peer', '/api/pair-worker-check', '/api/remote-support', '/api/seasonal')):
+            if path.startswith(('/api/switchover', '/api/handover', '/api/live-cutover', '/api/cutover-peer', '/api/pair-worker-check', '/api/remote-support')):
                 return self.send(403, {'error':'Unavailable in the Render demo'})
             if serve_display_download(self, path, packages):
                 return
-            if path == '/downloads/seasonal-schedule-template.csv':
-                if not security.session(self.headers):
-                    return self.send(401,{'error':'Please sign in'})
-                body = seasonal_csv_template()
-                self.send_response(200)
-                self.send_header('Content-Type','text/csv; charset=utf-8')
-                self.send_header('Content-Disposition','attachment; filename="Pi-FIDS-Seasonal-Schedule.csv"')
-                self.send_header('Content-Length',str(len(body)))
-                self.send_header('Cache-Control','no-store')
-                self.end_headers()
-                self.wfile.write(body)
-                return
-            if path == '/static/demo-seasonal.css':
-                return self.send(200,(ROOT/'demo-seasonal.css').read_bytes(),'text/css; charset=utf-8')
-            if path == '/static/demo-seasonal.js':
-                return self.send(200,(ROOT/'demo-seasonal.js').read_bytes(),'text/javascript; charset=utf-8')
-            if path == '/' and security.session(self.headers):
-                identity = security.identity(self.headers)
-                html = (ROOT/'pifids/templates/manager.html').read_text()
-                # No OS control or lab handover UI on the isolated hosted demo.
-                html = html.replace('<script src="/static/remote-support.js"></script>', '')
-                html = html.replace('<script src="/static/switchover.js"></script>', '')
-                anchor = '<div id="seasonalCsvPreview">'
-                link = '<p><a href="/downloads/seasonal-schedule-template.csv">CSVテンプレートをダウンロード / Download CSV template</a></p>'
-                html = html.replace(anchor, link + anchor, 1)
-                if packages:
-                    anchor = '<div id="settingsTerminalList"'
-                    link = '<p><a class="outline-link" href="/downloads" target="_blank" rel="noopener">表示端末アプリの配布ページを開く</a></p>'
-                    html = html.replace(anchor, link + anchor, 1)
-                role = 'admin' if identity and identity['role']=='admin' else 'operator'
-                styles = '<link rel="stylesheet" href="/static/manager.css">'
-                html = html.replace(styles, styles + '<link rel="stylesheet" href="/static/demo-seasonal.css">', 1)
-                html = html.replace('<h2>便の管理</h2>','<h2>当日便の管理</h2>',1)
-                html = html.replace('</body>',f'<script src="/static/demo-seasonal.js" data-role="{role}"></script></body>')
-                return self.send(200,html.encode(),'text/html; charset=utf-8')
             if path == '/api/demo-seasonal':
-                identity = security.identity(self.headers)
-                if not identity or identity['role']!='admin':
-                    return self.send(403,{'error':'Administrator required'})
-                try:
-                    return self.send(200,editor.listing())
-                except ValueError as error:
-                    return self.send(400,{'error':str(error)})
+                self.path = '/api/seasonal'
             if path == '/healthz':
-                return self.send(200, {'ok':True})
+                return self.send(200, {'ok':True, 'release':'v2-20261219.1', 'revision':os.environ.get('RENDER_GIT_COMMIT','local')})
             if path in ('/api/feed','/asset') and self.headers.get('Authorization') is not None:
                 return terminal.do_GET(self)
             if path == '/demo' and security.session(self.headers):
@@ -132,7 +105,7 @@ def build(*, start_daily=False):
             return super().do_GET()
 
         def do_POST(self):
-            if self.path.startswith(('/api/switchover', '/api/handover', '/api/live-cutover', '/api/cutover-peer', '/api/pair-worker-check', '/api/remote-support', '/api/seasonal')):
+            if self.path.startswith(('/api/switchover', '/api/handover', '/api/live-cutover', '/api/cutover-peer', '/api/pair-worker-check', '/api/remote-support')):
                 return self.send(403, {'error':'Unavailable in the Render demo'})
             if self.headers.get('Origin') != origin:
                 return self.send(403, {'error':'Invalid origin'})

@@ -114,10 +114,15 @@ class DailySchedules:
                                 for offset in range(1,(lookahead+1439)//1440+1):
                                     future=(local.date()+timedelta(days=offset)).isoformat()
                                     if future>body['coverage']['to']:break
-                                    for row in project(schedule,future):
+                                    future_schedule = self.seasonal_overlay(db,body,future,csv_cache) if self.seasonal_overlay else body
+                                    for row in project(future_schedule,future):
                                         start=datetime.fromisoformat(future+'T'+row['time']).replace(tzinfo=ZoneInfo(zone))
                                         if local.timestamp()>=start.timestamp()-windows[row['direction']]*60:today.append(row)
                                 fresh_baseline=json.loads(json.dumps(today))
+                                # Keep explicit deletions of previously generated operations.
+                                # The full baseline stays intact so the exclusion survives later ticks.
+                                omitted={operation_key(row) for row in json.loads(previous[2])}-{operation_key(row) for row in old}
+                                today=[row for row in today if operation_key(row) not in omitted]
                                 old_by_operation={operation_key(row):row for row in imported}
                                 old_by_flight = {(row.get('direction','departure'),row['flightNumber']):row for row in imported}
                                 for row in today:

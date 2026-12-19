@@ -120,7 +120,7 @@ body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.di
 body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board td[data-column=remark]{font-size:.72em}
 .ror-flight-identity{display:flex;align-items:center;justify-content:space-between;gap:.5em;width:100%;min-width:0}
 .ror-flight-code{flex:none;text-align:left}.ror-flight-number{min-width:0;text-align:right;overflow:hidden;text-overflow:ellipsis}
-body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board td.airline-logo-cell{padding:0 .3vw!important;background:#fff}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board td.airline-logo-cell{padding:0 .3vw!important;background:#fff;position:relative;overflow:hidden}
 body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .airline-logo-cell .flight-logo{height:9vh;max-height:9vh;object-fit:contain}
 body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) #displayFooter{
  flex:0 0 9vh;position:relative;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto;
