@@ -11,6 +11,7 @@ let syncedClock=null;
 let managerSession=null;
 function fidsNow(){return syncedClock?syncedClock.now(performance.now()):Date.now();}
 function setClock(clock,age=0){if(clock?.utcNow)syncedClock=BoardPolicy.synchronizedClock(new Date(Date.parse(clock.utcNow)+age).toISOString(),Date.now(),performance.now());}
+let onlineAssetsReady=false;
 let assetUrls={};let offline=true;
 let displayConfig={mode:'board',airline:'',version:0};
 let lastDisplayRenderKey=null;
@@ -195,12 +196,12 @@ async function refreshDisplay(signal){
  const nextControl=await json('/api/display?airport='+encodeURIComponent(airport)+'&displayId='+encodeURIComponent(displayId));
  const health=await DisplayRecovery.request('/api/receiver-status',{signal,allow404:true});
  const nextOffline=health.status===404?false:!(await health.json()).online;
- const changed=JSON.stringify([nextControl,next.flights,next.airportNames,next.airlineNames])!==JSON.stringify([displayConfig,state?.flights,state?.airportNames,state?.airlineNames]);
+ const changed=!onlineAssetsReady || JSON.stringify([nextControl,next.flights,next.airportNames,next.airlineNames])!==JSON.stringify([displayConfig,state?.flights,state?.airportNames,state?.airlineNames]);
  const nextUrls=changed?await prepareAssets(nextControl,false,next.flights,next.airlineNames,signal):assetUrls;
  if(signal.aborted){if(changed)for(const url of Object.values(nextUrls))URL.revokeObjectURL(url);throw Error('Display request cancelled');}
  // Commit only when all required images have been verified. Failed attempts keep the old screen.
  const previousUrls=assetUrls;
- state=next;displayConfig=nextControl;assetUrls=nextUrls;
+ state=next;displayConfig=nextControl;assetUrls=nextUrls;onlineAssetsReady=true;
  BoardPolicy.configureTimezone(next.timezone||'Asia/Tokyo');setClock(next.clock);
  lastSuccess=new Date();offline=nextOffline;
  if(changed){lastDisplayRenderKey=null;setTimeout(()=>{for(const url of Object.values(previousUrls))URL.revokeObjectURL(url);},1000);}
@@ -436,6 +437,32 @@ function updateTerminalBadges() {
 }
 if (manager) setInterval(updateTerminalBadges, 5000);
 
+function attachLayoutThumbnail(currentCell, select, terminal, profiles, airport) {
+ const image = document.createElement('img');
+ image.alt = '';
+ image.style.cssText = 'display:block;width:128px;max-width:100%;height:72px;object-fit:contain;object-position:left center;margin-top:4px';
+ const caption = document.createElement('small');
+ caption.style.display = 'block';
+ currentCell.append(image, caption);
+
+ function showSelection() {
+  const name = select.value;
+  const profile = profiles.find(item => item.name === name);
+  const digest = profile ? profile.image || profile.logo : terminal.signage?.defaultImage;
+  const source = digest ? '/asset?airport=' + encodeURIComponent(airport) + '&id=' + encodeURIComponent(digest)
+                        : !name ? '/static/branding/mkm-airworks-horizontal.png' : '';
+  image.style.display = source ? 'block' : 'none';
+  if (source) image.src = source;
+  else image.removeAttribute('src');
+  image.alt = name || mt('Default画像');
+  caption.textContent = name === (terminal.profileName || '') ? '' :
+   ($('managerLanguage').value === 'en' ? 'Preview: ' : 'プレビュー：') + image.alt;
+ }
+ image.onerror = () => { image.style.display = 'none'; };
+ select.addEventListener('change', showSelection);
+ showSelection();
+}
+
 function renderTerminalLists(){
  const language=$('managerLanguage').value;
  const key=JSON.stringify([registryState,language]);
@@ -455,7 +482,7 @@ function renderTerminalLists(){
    const cell=row.insertCell();
    if(signage && t.usage!=='signage') continue;
    function button(label,action){const b=document.createElement('button');b.type='button';b.textContent=mt(label);b.onclick=action;cell.append(b);}
-   if(signage){cell.classList.add('signage-actions');const select=document.createElement('select');const fallbackOption=document.createElement('option');fallbackOption.value='';fallbackOption.textContent=mt('Default画像');select.append(fallbackOption);for(const profile of registryState.profiles){const option=document.createElement('option');option.value=profile.name;option.textContent=profile.name;select.append(option);}select.value=t.profileName||'';cell.append(select);const inputs={};for(const [name,label,type] of [['start','表示開始','time'],['end','表示終了','time'],['date','表示日（空欄なら毎日）','date']]){const wrapper=document.createElement('label');wrapper.textContent=mt(label);const input=document.createElement('input');input.type=type;input.value=t.signage?.[name]||'';input.setAttribute('aria-label',mt(label));inputs[name]=input;wrapper.append(input);cell.append(wrapper);}
+   if(signage){cell.classList.add('signage-actions');const select=document.createElement('select');const fallbackOption=document.createElement('option');fallbackOption.value='';fallbackOption.textContent=mt('Default画像');select.append(fallbackOption);for(const profile of registryState.profiles){const option=document.createElement('option');option.value=profile.name;option.textContent=profile.name;select.append(option);}select.value=t.profileName||'';cell.append(select);attachLayoutThumbnail(row.cells[2], select, t, registryState.profiles, $('airport').value);const inputs={};for(const [name,label,type] of [['start','表示開始','time'],['end','表示終了','time'],['date','表示日（空欄なら毎日）','date']]){const wrapper=document.createElement('label');wrapper.textContent=mt(label);const input=document.createElement('input');input.type=type;input.value=t.signage?.[name]||'';input.setAttribute('aria-label',mt(label));inputs[name]=input;wrapper.append(input);cell.append(wrapper);}
     button('表示を切り替える',async()=>{try{await post('/api/signage',{airport:$('airport').value,displayId:t.displayId,profileName:select.value,...Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value]))});signageViewedTerminal='';$('message').textContent=mt('表示を切り替えました。対象画面を確認してください。');}catch(e){$('message').textContent=e.message;}});
    }else{
     button('接続設定',()=>window.openTerminalConnection(t.displayId));

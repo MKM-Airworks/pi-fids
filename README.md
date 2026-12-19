@@ -50,3 +50,7 @@ Terminal credentials, operational secrets and databases are excluded from public
 RenderはMKM社内開発、デモ、ユーザーガイドなどの資料作成専用です。現地の管理PC・配信先としては使用しません。現地IP、端末接続設定、認証情報はGoogle Driveの管理資料で別途管理します。
 
 Render is used only for MKM internal development, demonstrations and documentation preparation. It is not an airport production manager or display-feed source. Site addresses, terminal connection settings and operational credentials are managed separately in Google Drive.
+
+### December ROR field baseline
+
+The [19 December field record](v2/docs/release-20261219.md) covers manager changes, display preparation and outstanding field acceptance.
