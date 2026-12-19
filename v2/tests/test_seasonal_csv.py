@@ -42,6 +42,38 @@ class CsvTests(unittest.TestCase):
         self.assertEqual({r['serviceDate'] for r in self.store.read('ROR')['flights']},{'2026-10-06'})
         self.assertEqual(len(self.store.read('ROR')['flights']),2)
 
+    def test_add_preview_save_edit_and_rollover(self):
+        from pifids.seasonal_editor import SeasonalEditor
+        import_draft(self.store, self.data)
+        editor = SeasonalEditor(self.store, 'ROR', None)
+        editor._day = lambda: '2026-10-06'
+        fields = dict(flightNumber='UA159', origin='GUM', destination='ROR',
+                      validFrom='2026-10-06', validTo='2026-10-31', operatingDays=[2],
+                      scheduledTime='07:20', weeksText='')
+        payload = dict(create=True, direction='arrival', geo='INTL', fields=fields,
+                       serviceDate='2026-10-06', revision=editor.listing()['revision'])
+        before = self.store.read('ROR')
+        self.assertEqual(len(editor.change(payload, save=False)['flights']), 3)
+        self.assertEqual(len(editor.listing()['flights']), 2)
+        key = editor.change(payload, save=True)['id']
+        with self.assertRaises(DraftConflict):
+            editor.change(payload, save=True)
+        state = editor.listing()
+        with self.assertRaisesRegex(ValueError, '重複'):
+            editor.change(dict(payload, revision=state['revision']), save=True)
+        editor.change(dict(payload, create=False, id=key, revision=state['revision'],
+                           fields=dict(fields, scheduledTime='09:30')), save=True)
+        self.assertEqual(self.store.read('ROR')['draft'], before['draft'])
+        self.assertEqual(self.store.read('ROR')['flights'], before['flights'])
+        with self.store.connect() as db:
+            source, body = editor.source_body(db)
+            self.assertEqual(len(editor.for_rollover(db, body, '2026-10-05', True)['flights']), 2)
+            future = editor.for_rollover(db, body, '2026-10-06', True)
+        from pifids.upstream import project
+        added = next(row for row in project(future, '2026-10-06') if row['flightNumber']=='UA159')
+        self.assertEqual((added['time'], added['direction'], added['geo']), ('09:30', 'arrival', 'INTL'))
+        self.assertFalse(any(r['flightNumber']=='UA159' for r in project(future, '2026-10-07')))
+
     def test_seasonal_cache_survives_validated_backup_restore(self):
         from pifids.security import Security,write_private,password_hash
         from pifids.backup import Backups,inspect_archive
