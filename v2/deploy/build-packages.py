@@ -30,7 +30,7 @@ WINDOWS_SCRIPTS = {
 
 def populate(root, role, download_files):
     shutil.copytree(V2 / 'pifids', root / 'v2/pifids',
-                    ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+                    ignore=shutil.ignore_patterns('__pycache__', '*.pyc', 'ror-inventory.json', 'ror_known_hosts', 'ror-panel-key.json'))
     (root / 'guides').mkdir()
     for language in ('ja', 'en'):
         guide = 'operator-quick-guide-' + language + '.md'

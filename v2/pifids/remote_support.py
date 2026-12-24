@@ -81,9 +81,14 @@ class TimedSupport:
         except ValueError:return {'timed':True,'available':False,'active':False,'state':'unavailable','canReconnect':False,'profiles':[]}
 
     def start(self, profile, minutes):
-        if not isinstance(profile,str) or type(minutes) is not int or not (5<=minutes<=60 or minutes==120):
+        if not isinstance(profile,str) or type(minutes) is not int or not (5<=minutes<=60 or minutes in (120,240,480)):
             raise ValueError('Invalid maintenance network or duration')
         return self.request('/start',{'profile':profile,'minutes':minutes})
+
+    def extend(self, minutes, expected):
+        if type(minutes) is not int or not 15<=minutes<=480 or type(expected) not in (int,float):
+            raise ValueError('Invalid extension')
+        return self.request('/extend',{'minutes':minutes,'expected':expected})
 
     def end(self):return self.request('/end',{})
     def reconnect(self):

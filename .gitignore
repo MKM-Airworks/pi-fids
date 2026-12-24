@@ -18,3 +18,8 @@ service_account.json
 initial-admin.local.json
 INITIAL-LOGIN.html
 *-private-win-x64.zip
+
+# Site inventory and host keys
+ror-inventory.json
+ror_known_hosts
+ror-panel-key.json

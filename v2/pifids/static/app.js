@@ -220,7 +220,14 @@ async function startDisplay(){
  window.displayRecoveryStarted=true;
 }
 async function refreshAssets(a){
- const response=await fetch('/api/assets?airport='+encodeURIComponent(a));if(!response.ok)throw Error(mt('画像一覧取得失敗'));const items=await response.json();for(const id of ['logoAsset','imageAsset','flightLogo','boardLogo','airlineLogoAsset','defaultImage']){const select=$(id),old=select.value;select.replaceChildren();const none=document.createElement('option');none.value='';none.textContent=mt(id==='defaultImage'?'MKM Airworks（犬付きロゴ）':'なし');select.append(none);for(const item of items.filter(item=>id==='defaultImage'||item.kind==='legacy'||item.kind===(id==='imageAsset'?'signage':'logo'))){const option=document.createElement('option');option.value=item.digest;option.textContent=item.name;select.append(option);}select.value=items.some(item=>item.digest===old)?old:'';}
+ const response=await fetch('/api/assets?airport='+encodeURIComponent(a));if(!response.ok)throw Error(mt('画像一覧取得失敗'));const items=await response.json();for(const id of ['logoAsset','imageAsset','flightLogo','boardLogo','airlineLogoAsset','defaultImage']){const select=$(id),old=select.value;select.replaceChildren();
+ if(id==='defaultImage'&&a==='ROR'&&document.body.dataset.rorHd&&items.some(x=>x.digest===document.body.dataset.rorHd)){
+   select.append(new Option('PIAC Logo_HD',document.body.dataset.rorHd,true,true));
+   for(const item of items)if(![document.body.dataset.rorHd,document.body.dataset.rorFull,document.body.dataset.rorOld].includes(item.digest))select.append(new Option(item.name,item.digest));
+   if(old&&Array.from(select.options).some(x=>x.value===old))select.value=old;
+   continue;
+ }
+ const none=document.createElement('option');none.value='';none.textContent=mt(id==='defaultImage'?'MKM Airworks（犬付きロゴ）':'なし');select.append(none);for(const item of items.filter(item=>id==='defaultImage'||item.kind==='legacy'||item.kind===(id==='imageAsset'?'signage':'logo'))){const option=document.createElement('option');option.value=item.digest;option.textContent=item.name;select.append(option);}select.value=items.some(item=>item.digest===old)?old:'';}
 }
 if(manager){$('assetForm').onsubmit=async event=>{event.preventDefault();try{const file=$('assetFile').files[0];if(!file||file.size>2*1024*1024)throw Error(mt('画像は2MBまでです'));const body=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error(mt('画像読込失敗')));reader.readAsDataURL(file);});const kind=$('assetKind').value,name=$('assetName').value.trim();const uploaded=await post('/api/assets',{airport:$('airport').value,name,kind,body});if(kind==='signage'){$('profileForm').reset();$('registeredProfile').value='';$('profileForm').elements.name.value=name;$('imageAsset').value=uploaded.digest;$('applySavedProfile').hidden=true;$('profileNext').textContent=mt('航空会社名と表示種別を確認し、表示画面を保存してください。');$('profileForm').scrollIntoView({behavior:'smooth',block:'center'});}$('message').textContent=mt('画像を登録しました。ロゴまたは案内画像を選んで画面に適用してください。');}catch(error){$('message').textContent=error.message;}};}
 
@@ -279,7 +286,7 @@ async function loadDisplayControl(){
  const control=await response.json();if(!response.ok)throw Error(control.error);
  if(revision!==displayFormRevision||identity[0]!==$('airport').value||identity[1]!==$('displayId').value)return;
  for(const key of ['departureHideMinutes','arrivalHideMinutes'])$('displayForm').elements[key].value=control[key];
- $('defaultImage').value=control.signage?.defaultImage||'';$('defaultImageFile').value='';
+ $('defaultImage').value=control.signage?.defaultImage||($('airport').value==='ROR'?(document.body.dataset.rorHd||''):'');$('defaultImageFile').value='';
  const terminal=registryState.terminals.find(x=>x.displayId===identity[1]);$('displayForm').elements.name.value=terminal?.name||'';
  $('terminalUsage').value=terminal?.usage||'signage';$('terminalDirection').value=control.board?.direction||'departure';$('terminalTraffic').value=control.board?.traffic||'all';$('terminalOrientation').value=control.board?.orientation||'landscape';$('boardLogo').value=control.board?.logo||'';loadTerminalLanguages(control.board?.languages||['en','ja']);$('terminalLanguageInterval').value=control.board?.languageInterval||8;$('terminalCodeshareEnabled').checked=control.board?.codeshareEnabled!==false;$('terminalCodeshareInterval').value=control.board?.codeshareInterval||5;for(const direction of ['departure','arrival'])$(direction+'ShowMinutes').value=control.board?.[direction+'ShowMinutes']??'';
  for(const direction of ['departure','arrival'])for(const box of $(direction+'Columns').querySelectorAll('input'))box.checked=(control.board?.[direction+'Columns']||BoardPolicy.columns.filter(x=>x!=='belt')).includes(box.value);
@@ -393,6 +400,38 @@ if(manager){
  setInterval(()=>{if(!document.hidden&&!$('clockPanel').hidden)refreshClock().catch(()=>{});},15000);
 }
 
+function appendDirectoryDelete(row,kind,code) {
+ if(managerSession?.user?.role!=='admin')return;
+ const text=(ja,en)=>document.documentElement.lang==='ja'?ja:en;
+ const button=document.createElement('button');
+ button.type='button';
+ button.textContent=text('削除','Delete');
+ button.setAttribute('aria-label',button.textContent+' '+code);
+ row.insertCell().append(button);
+ button.onclick=async()=>{
+  const airport=$('airport').value;
+  const payload={airport,kind,code};
+  button.disabled=true;
+  try {
+   const response=await fetch('/api/directory/delete-preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+   const info=await response.json();
+   if(!response.ok)throw Error(info.error);
+   if(airport!==$('airport').value)return;
+   const title=kind==='airport'?text('空港コード','airport code'):text('航空会社コード','airline code');
+   const {draft,published,seasonal}=info.usage;
+   const question=text(title+' '+code+' の登録を削除しますか？','Delete '+title+' '+code+'?');
+   const usage=text('使用状況：Daily 下書き '+draft+'便、公開 '+published+'便、Seasonal '+seasonal+'件',
+                    'Usage: Daily drafts '+draft+', published '+published+', Seasonal '+seasonal);
+   const warning=draft+published+seasonal>0?text('登録名称やロゴの表示が変わる場合があります。','Displayed names or logos may change.'):'';
+   if(!window.confirm([question,usage,warning].filter(Boolean).join('\n')))return;
+   await post('/api/directory/delete',{...payload,preview:info.preview});
+   const form=$(kind==='airport'?'airportCodeForm':'airlineCodeForm');
+   if(form.elements.code.value.trim().toUpperCase()===code)form.reset();
+   $('message').textContent=text(code+' を削除しました。',code+' deleted.');
+  }catch(error){$('message').textContent=error.message;}
+  finally{button.disabled=false;}
+ };
+}
 function refreshAirportCodes(){
  if(!manager)return;
  const entries=Object.entries(state?.airportNames||{}).sort(([a],[b])=>a.localeCompare(b));
@@ -403,7 +442,7 @@ function refreshAirportCodes(){
  const table=document.createElement('table'),head=table.createTHead().insertRow();
  for(const text of ['空港コード（3文字）',...Object.values(names)]){const th=document.createElement('th');th.textContent=mt(text);head.append(th);}
  const body=table.createTBody();
- for(const [code,item] of entries){const row=body.insertRow();for(const value of [code,...Object.keys(names).map(lang=>item[lang]||'')])row.insertCell().textContent=value;}
+ for(const [code,item] of entries){const row=body.insertRow();for(const value of [code,...Object.keys(names).map(lang=>item[lang]||'')])row.insertCell().textContent=value;appendDirectoryDelete(row,'airport',code);}
  $('airportCodeList').replaceChildren(table);
 }
 if(manager){
@@ -524,5 +563,5 @@ if(manager){$('addTerminalLanguage').onclick=()=>{const code=$('terminalLanguage
 function airlineEntry(number){const text=String(number).trim().toUpperCase();const code=Object.keys(state?.airlineNames||{}).sort((a,b)=>b.length-a.length).find(code=>text.startsWith(code)&&/^\s*\d/.test(text.slice(code.length)));const item=state?.airlineNames?.[code];return item;}
 function airlineCode(number){return String(number).trim().toUpperCase().match(/^([A-Z0-9]{2,3}?)(?=\s*\d)/)?.[1]||'';}
 function airlineLabel(number,language){const item=airlineEntry(number);return item?.[language]||item?.en||'';}
-function refreshAirlineCodes(){if(!manager)return;const entries=Object.entries(state?.airlineNames||{}).sort(([a],[b])=>a.localeCompare(b));const select=$('registeredAirlineCode'),old=select.value;select.replaceChildren(new Option(mt('新しい航空会社コード'),''));for(const [code,item] of entries)select.add(new Option(code+' · '+item.en,code));if(entries.some(([code])=>code===old))select.value=old;const table=document.createElement('table'),head=table.createTHead().insertRow();for(const label of ['航空会社コード（2～3文字）','日本語','English']){const th=document.createElement('th');th.textContent=mt(label);head.append(th);}for(const [code,item] of entries){const row=table.insertRow();for(const text of [code,item.ja,item.en])row.insertCell().textContent=text||'';}$('airlineCodeList').replaceChildren(table);}
+function refreshAirlineCodes(){if(!manager)return;const entries=Object.entries(state?.airlineNames||{}).sort(([a],[b])=>a.localeCompare(b));const select=$('registeredAirlineCode'),old=select.value;select.replaceChildren(new Option(mt('新しい航空会社コード'),''));for(const [code,item] of entries)select.add(new Option(code+' · '+item.en,code));if(entries.some(([code])=>code===old))select.value=old;const table=document.createElement('table'),head=table.createTHead().insertRow();for(const label of ['航空会社コード（2～3文字）','日本語','English']){const th=document.createElement('th');th.textContent=mt(label);head.append(th);}for(const [code,item] of entries){const row=table.insertRow();for(const text of [code,item.ja,item.en])row.insertCell().textContent=text||'';appendDirectoryDelete(row,'airline',code);}$('airlineCodeList').replaceChildren(table);}
 if(manager){$('registeredAirlineCode').onchange=()=>{const form=$('airlineCodeForm'),code=$('registeredAirlineCode').value,item=state?.airlineNames?.[code]||{};form.elements.code.value=code;for(const lang of ['ja','en','logo'])form.elements[lang].value=item[lang]||'';$('airlineLogoFile').value='';};$('airlineCodeForm').onsubmit=async event=>{event.preventDefault();const data=Object.fromEntries(new FormData(event.target)),code=data.code.toUpperCase();delete data.code;try{const file=$('airlineLogoFile').files[0];if(file){if(file.size>2*1024*1024)throw Error(mt('画像は2MBまでです'));const body=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});const asset=await post('/api/assets',{airport:$('airport').value,name:code+' logo',kind:'logo',body});data.logo=asset.digest;}await post('/api/airline-names',{airport:$('airport').value,code,names:data});$('airlineLogoFile').value='';$('message').textContent=mt('航空会社名を保存しました。');}catch(error){$('message').textContent=error.message;}};$('airport').addEventListener('change',()=>$('airlineCodeForm').reset());window.addEventListener('managerlanguagechange',refreshAirlineCodes);}

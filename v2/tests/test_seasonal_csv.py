@@ -34,13 +34,16 @@ class CsvTests(unittest.TestCase):
         import_draft(self.store,self.data);self.store.publish('ROR')
         with self.store.connect() as db:db.execute('INSERT INTO board_settings VALUES (?,?,?)',('ROR','display',json.dumps({'departureShowMinutes':360})))
         daily=DailySchedules(self.store)
-        daily.step(datetime.fromisoformat('2026-10-05T20:04:59+09:00'))
-        self.assertFalse(any(r['serviceDate']=='2026-10-06' for r in self.store.read('ROR')['flights']))
-        daily.step(datetime.fromisoformat('2026-10-05T20:05:00+09:00'))
-        self.assertEqual(sum(r['serviceDate']=='2026-10-06' for r in self.store.read('ROR')['flights']),1)
+        # Manager horizon is independent of the passenger board's six-hour window.
+        for instant, expected in [('00:49:59', []), ('00:50:00', ['UA157']),
+                                   ('02:04:59', ['UA157']), ('02:05:00', ['UA157','UA158'])]:
+            daily.step(datetime.fromisoformat('2026-10-05T'+instant+'+09:00'))
+            rows=self.store.read('ROR')['flights']
+            self.assertEqual(sorted(r['flightNumber'] for r in rows if r['serviceDate']=='2026-10-07'),expected)
         daily.step(datetime.fromisoformat('2026-10-06T00:00:00+09:00'))
-        self.assertEqual({r['serviceDate'] for r in self.store.read('ROR')['flights']},{'2026-10-06'})
-        self.assertEqual(len(self.store.read('ROR')['flights']),2)
+        rows=self.store.read('ROR')['flights']
+        self.assertEqual({r['serviceDate'] for r in rows},{'2026-10-06','2026-10-07'})
+        self.assertEqual(len(rows),4)
 
     def test_add_preview_save_edit_and_rollover(self):
         from pifids.seasonal_editor import SeasonalEditor
@@ -83,7 +86,7 @@ class CsvTests(unittest.TestCase):
         backups=Backups(self.store,Security(auth));result=backups.create();folder=root/'restored'
         inspect_archive(backups.path(result['id']),'ROR',folder)
         restored=Store(folder/'manager.sqlite');DailySchedules(restored).step(datetime.fromisoformat('2026-10-06T00:00:00+09:00'))
-        self.assertEqual({r['serviceDate'] for r in restored.read('ROR')['flights']},{'2026-10-06'})
+        self.assertEqual({r['serviceDate'] for r in restored.read('ROR')['flights']},{'2026-10-06','2026-10-07'})
 
     def test_reimport_keeps_prepared_future_operator_changes(self):
         import_draft(self.store,self.data);self.store.publish('ROR')
