@@ -77,7 +77,9 @@ class DailySchedules:
                         cache = db.execute('SELECT manifest,body FROM upstream_cache WHERE airport=?',(airport,)).fetchone()
                         previous = db.execute('SELECT flight_ids,service_date,baseline FROM upstream_imports WHERE airport=?',(airport,)).fetchone()
                         if csv_cache:previous=csv_cache[1:]
-                        windows={'departure':0,'arrival':0}
+                        # ROR operators prepare tomorrow's flights ahead of the passenger boards.
+                        daily_minutes = 48 * 60 if airport == 'ROR' else 0
+                        windows = {'departure': daily_minutes, 'arrival': daily_minutes}
                         for setting in db.execute('SELECT body FROM board_settings WHERE airport=?',(airport,)):
                             config=json.loads(setting[0])
                             for direction in windows:
@@ -99,8 +101,9 @@ class DailySchedules:
                                 # Preview permission was checked when accepting this cache;
                                 # this does not fetch or accept any new release.
                                 body = verify(manifest,cache[1],{**expected,'allowPreview':True})
-                            if not body['coverage']['from'] <= day <= body['coverage']['to']:
-                                result = 'expired' if day > body['coverage']['to'] else 'not_yet_effective'
+                            schedule = self.seasonal_overlay(db,body,day,csv_cache) if self.seasonal_overlay else body
+                            if not schedule['coverage']['from'] <= day <= schedule['coverage']['to']:
+                                result = 'expired' if day > schedule['coverage']['to'] else 'not_yet_effective'
                             else:
                                 draft,published = db.execute('SELECT draft,published FROM state WHERE airport=?',(airport,)).fetchone()
                                 if json.loads(draft) != json.loads(published):
@@ -109,12 +112,11 @@ class DailySchedules:
                                 ids = set(json.loads(previous[0]))
                                 imported = [row for row in old if row['id'] in ids]
                                 manual = [row for row in old if row['id'] not in ids]
-                                schedule = self.seasonal_overlay(db,body,day,csv_cache) if self.seasonal_overlay else body
                                 today = project(schedule,day)
                                 for offset in range(1,(lookahead+1439)//1440+1):
                                     future=(local.date()+timedelta(days=offset)).isoformat()
-                                    if future>body['coverage']['to']:break
                                     future_schedule = self.seasonal_overlay(db,body,future,csv_cache) if self.seasonal_overlay else body
+                                    if future>future_schedule['coverage']['to']:break
                                     for row in project(future_schedule,future):
                                         start=datetime.fromisoformat(future+'T'+row['time']).replace(tzinfo=ZoneInfo(zone))
                                         if local.timestamp()>=start.timestamp()-windows[row['direction']]*60:today.append(row)

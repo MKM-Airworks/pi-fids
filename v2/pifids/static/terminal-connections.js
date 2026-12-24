@@ -1,5 +1,9 @@
 (()=>{
  if(document.body.dataset.view!=='manager')return;
+ const settings = document.getElementById('screensPanel');
+ const download = settings?.querySelector(':scope > p > a.outline-link[href$="/downloads"]');
+ if (download) settings.append(download.parentElement);
+
  const t=(ja,en)=>document.documentElement.lang==='ja'?ja:en;
  const dialog=document.createElement('dialog');dialog.id='terminalConnectionDialog';document.body.append(dialog);
  const heading=document.createElement('h2'),help=document.createElement('p'),selectLabel=document.createElement('label'),sourceLabel=document.createElement('label'),warning=document.createElement('p'),status=document.createElement('p'),issue=document.createElement('button'),close=document.createElement('button');

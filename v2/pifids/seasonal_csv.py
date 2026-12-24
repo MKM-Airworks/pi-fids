@@ -16,7 +16,7 @@ FIELDS=set(COLUMNS)
 GUIDE_PREFIX='# '
 GUIDE=(
     '# シーズンダイヤCSV / Seasonal schedule CSV',
-    '# この案内と空行は読み飛ばします / Guide lines and blank lines before the header are skipped.',
+    '# 正式な列見出しから読み込みます / Import starts at the schedule column headers.',
     '# 見出しを残し次の行から入力 / Keep the header and enter schedules beneath it.',
     '# carrier: 航空会社コード / airline code (HB). number: 便番号 / flight number (8235).',
     '# movement: DEP=出発/departure; ARR=到着/arrival. origin/destination: 空港3文字 / airport codes.',
@@ -56,15 +56,23 @@ def init_tables(store):
 def parse(text,airport,zone):
     sites.airport_code(airport);sites.timezone_name(zone)
     if not isinstance(text,str) or not 0<len(text.encode('utf-8'))<=MAX_BYTES:raise ValueError('CSV must be UTF-8 and at most 128 KB')
-    lines=text.lstrip('\ufeff').splitlines(keepends=True)
-    first_data=0
-    while first_data<len(lines) and (not lines[first_data].strip() or lines[first_data].startswith(GUIDE_PREFIX)):
-        first_data+=1
-    reader=csv.DictReader(io.StringIO(''.join(lines[first_data:])),strict=True)
-    if not reader.fieldnames or not (FIELDS-{'weeksText','gate'} <= set(reader.fieldnames) <= FIELDS) or len(set(reader.fieldnames))!=len(reader.fieldnames):raise ValueError('Use the MKM Flight Web seasonal CSV columns')
+    stream=io.StringIO(text.lstrip('\ufeff'), newline='')
+    header_reader=csv.reader(stream)
+    canonical={name.lower():name for name in COLUMNS}
+    for fields in header_reader:
+        fields=[canonical.get(field.strip().lower(),field) for field in fields]
+        columns=set(fields)
+        if FIELDS-{'weeksText','gate'} <= columns <= FIELDS and len(fields)==len(columns):
+            break
+    else:
+        raise ValueError('Use the MKM Flight Web seasonal CSV columns')
+    first_data=header_reader.line_num
+    reader=csv.DictReader(stream,fieldnames=fields,strict=True)
     flights=[];groups={}
     try:
-        for line,row in enumerate(reader,2):
+        for row in reader:
+            if not any((value or '').strip() for key,value in row.items() if key is not None) and not any(value.strip() for value in row.get(None, [])):
+                continue
             if len(flights)>=1000 or None in row or any(value is None for value in row.values()):raise ValueError('Invalid CSV row or too many schedules')
             row={key:value.strip() for key,value in row.items()}
             if row['geo'] not in ('','DOM','INTL'):raise ValueError('Geo must be DOM or INTL')
@@ -113,6 +121,45 @@ def merge_ror_months(previous, incoming):
         'to': max(row['validTo'] for row in flights)}}
 
 
+def restore_reimported_rows(db, airport, flights):
+    """A committed ROR month import starts a new schedule for each resubmitted deleted row."""
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='seasonal_deletions'").fetchone():
+        return 0
+    removed = {row[0] for row in db.execute(
+        "SELECT flight_id FROM seasonal_deletions WHERE airport=? AND source='CSV'", (airport,))}
+    restored = [(airport, row['id']) for row in flights if row['id'] in removed]
+    # Overrides on a deleted base row belong to its previous registration.
+    db.executemany("DELETE FROM seasonal_edits WHERE source='CSV' AND flight_id=?",
+                   [(key,) for _, key in restored])
+    db.executemany("DELETE FROM seasonal_deletions WHERE airport=? AND source='CSV' AND flight_id=?", restored)
+    return len(restored)
+
+
+def reconcile_manual_extensions(db, airport, incoming):
+    """Adopt an identical service pattern from CSV without duplicating the manual row."""
+    from .seasonal_editor import same_operation
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='seasonal_edits'").fetchone():
+        return
+    latest = {}
+    for key, effective, changes in db.execute("""
+        SELECT e.flight_id, e.effective, e.changes FROM seasonal_edits e
+        WHERE e.source='CSV' AND e.flight_id LIKE 'local-%'
+          AND e.base='null'
+          AND NOT EXISTS (SELECT 1 FROM seasonal_deletions d WHERE d.airport=?
+              AND d.source=e.source AND d.flight_id=e.flight_id)
+        ORDER BY e.effective""", (airport,)):
+        latest[key] = effective, json.loads(changes)
+    pattern = ('origin', 'destination', 'validFrom', 'validTo', 'operatingDays', 'weeksText', 'scheduledTime')
+    for key, (effective, manual) in latest.items():
+        matches = [r for r in incoming['flights'] if same_operation(r, manual)]
+        if not matches:
+            continue
+        if len(matches) != 1 or any(matches[0].get(k) != manual.get(k) for k in pattern):
+            raise ValueError('CSV overlaps manually added ' + manual['flightNumber'] +
+                             '. Review the validity dates, days, route and time before importing.')
+        db.execute('INSERT INTO seasonal_deletions VALUES (?,?,?,?)', (airport, 'CSV', key, effective))
+
+
 def future_month(airport, body, zone):
     from .upstream import local_date
     return airport == 'ROR' and body['coverage']['from'][:7] > local_date(zone).isoformat()[:7]
@@ -121,8 +168,14 @@ def future_month(airport, body, zone):
 def preview(store,data):
     airport=data.get('airport');store.read(airport)
     body=parse(data.get('csv'),airport,store.timezone(airport))
-    flights=project(body,data.get('serviceDate'))
-    return {'coverage':body['coverage'],'scheduleCount':len(body['flights']),'flights':flights,'source':'CSV seasonal schedule',
+    day=data.get('serviceDate')
+    if future_month(airport,body,store.timezone(airport)) and day and not body['coverage']['from'] <= day <= body['coverage']['to']:
+        day=body['coverage']['from']
+    flights=project(body,day)
+    return {'previewDate':day,'coverage':body['coverage'],'scheduleCount':len(body['flights']),
+            'arrivals':sum(f['direction']=='arrival' for f in body['flights']),
+            'departures':sum(f['direction']=='departure' for f in body['flights']),
+            'missingGates':sum(f['direction']=='departure' and not f.get('gate') for f in body['flights']),'flights':flights,'source':'CSV seasonal schedule',
             'seasonalOnly':future_month(airport,body,store.timezone(airport))}
 
 def import_draft(store,data):
@@ -142,6 +195,8 @@ def import_draft(store,data):
             cached = db.execute('SELECT body FROM local_schedule_cache WHERE airport=?', (airport,)).fetchone()
             if seasonal_only and not cached and old:
                 raise ValueError('An active Web schedule is in use. Import its current CSV before staging a future CSV.')
+            restore_reimported_rows(db, airport, body['flights'])
+            reconcile_manual_extensions(db, airport, body)
             body = merge_ror_months(json.loads(cached[0]) if cached else None, body)
         if seasonal_only:
             from .upstream import local_date
