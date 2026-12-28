@@ -9,9 +9,10 @@ import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = 'v2-20261219.1'
+VERSION = 'v2-20261224.1'
 PYTHON = '3.13.17'
 RUNTIME_URL = f'https://www.python.org/ftp/python/{PYTHON}/python-{PYTHON}-embed-amd64.zip'
+PRIVATE = ('ror-inventory.json', 'ror_known_hosts', 'ror-panel-key.json')
 OUTPUT = ROOT / 'dist'
 DISPLAY = f'Pi-FIDS-Display-{VERSION}-win-x64.zip'
 MANAGER = f'Pi-FIDS-Manager-{VERSION}-win-x64.zip'
@@ -22,7 +23,7 @@ def ubuntu_display():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / UBUNTU
         shutil.copytree(ROOT/'pifids', root/'v2/pifids',
-                        ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
+                        ignore=shutil.ignore_patterns('__pycache__','*.pyc',*PRIVATE))
         for filename in ('install.py','launch.py','Install-Display.sh','setup-display.py','configure-display-system.py','USB-INSTALL-ja.md','USB-INSTALL-en.md'):
             shutil.copy2(ROOT/'ubuntu'/filename, root)
         (root/'Install-Display.sh').chmod(0o755)
@@ -68,7 +69,7 @@ def build():
                     archive.writestr('runtime/' + name, value)
             for directory, prefix in ((ROOT / 'pifids', 'v2/pifids'), (tz_root, 'v2/tzdata')):
                 for path in sorted(directory.rglob('*')):
-                    if path.is_file() and '__pycache__' not in path.parts:
+                    if path.is_file() and '__pycache__' not in path.parts and path.name not in PRIVATE:
                         archive.write(path, f'{prefix}/{path.relative_to(directory).as_posix()}')
             tz_dist = distribution('tzdata')
             for entry in tz_dist.files or ():

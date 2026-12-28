@@ -52,6 +52,13 @@ class SeasonalEditor:
         return 'MKM Flight Web', verify(json.loads(cached[0]), cached[1],
                                         self.upstream.require_airport(self.airport))
 
+    def _with_manual_coverage(self, source, body, flights):
+        schedule = {**body, 'flights': flights}
+        if self.airport == 'ROR' and source == 'CSV':
+            schedule['coverage'] = {**body['coverage'], 'to': max(
+                [body['coverage']['to']] + [row['validTo'] for row in flights])}
+        return schedule
+
     def merged(self, db, source, body, day, strict=True):
         deleted = {row[0] for row in db.execute(
             'SELECT flight_id FROM seasonal_deletions WHERE airport=? AND source=? AND effective<=?',
@@ -79,10 +86,22 @@ class SeasonalEditor:
                     conflicts.append(key)
                 flights.append(changes)
             elif changes:
+                # ROR CSV re-import may assign a new ID to the corrected time.
+                # Preserve the edit and only accept a single identical replacement.
+                if (self.airport == 'ROR' and source == 'CSV' and key.startswith('csv-')
+                        and base.get('id') == key and set(changes) == {'scheduledTime'}):
+                    expected = {**base, **changes}
+                    matches = [row for row in body['flights']
+                               if row['id'] not in deleted and same_operation(expected, row)]
+                    if len(matches) == 1:
+                        row = matches[0]
+                        if (row['id'] != key and row['id'].startswith('csv-')
+                                and {**expected, 'id': row['id']} == row and row in flights):
+                            continue
                 conflicts.append(key)
         if strict and conflicts:
             raise DraftConflict('配信元の変更と競合しています。管理者がシーズンダイヤを確認してください。')
-        return {**body, 'flights': flights}, conflicts
+        return self._with_manual_coverage(source, body, flights), conflicts
 
     def for_rollover(self, db, body, day, csv):
         source = 'CSV' if csv else 'MKM Flight Web'
@@ -102,7 +121,7 @@ class SeasonalEditor:
     def listing(self):
         with self.store.connect() as db:
             source, original, merged, day, conflicts, revision = self._state(db)
-        return dict(source=source, effective=day, coverage=original['coverage'],
+        return dict(source=source, effective=day, coverage=merged['coverage'],
                     conflicts=conflicts, revision=revision, flights=merged['flights'])
 
     def delete(self, data):
@@ -180,7 +199,9 @@ class SeasonalEditor:
                 geo = data.get('geo', '')
                 schema_check(direction, item_schema['properties']['direction'])
                 schema_check(geo, item_schema['properties']['geo'])
-                key = 'local-' + uuid.uuid4().hex
+                extends_csv = (self.airport == 'ROR' and source == 'CSV'
+                               and fields['validTo'] > original['coverage']['to'])
+                key = ('local-ext-' if extends_csv else 'local-') + uuid.uuid4().hex
                 flight = dict(id=key, direction=direction, airlineCode=fields['flightNumber'][:2],
                               geo=geo, status='NA')
                 if fields['validTo'] < day:
@@ -190,16 +211,18 @@ class SeasonalEditor:
             if not creating and 'gate' not in fields and 'gate' in prior:
                 fields['gate'] = prior['gate']
             changed = {**flight, **fields}
+            can_extend = local and self.airport == 'ROR' and source == 'CSV'
             if (not changed['flightNumber'].startswith(flight['airlineCode'])
                     or changed['origin' if flight['direction']=='departure' else 'destination'] != self.airport
-                    or not original['coverage']['from'] <= changed['validFrom'] <= changed['validTo'] <= original['coverage']['to']):
+                    or not original['coverage']['from'] <= changed['validFrom'] <= changed['validTo']
+                    or (not can_extend and changed['validTo'] > merged['coverage']['to'])):
                 raise ValueError('航空会社コード、空港またはダイヤの有効期間を確認してください。')
             if any(other['id'] != key and same_operation(other, changed) for other in merged['flights']):
                 raise ValueError('同一便の運航日が重複しています。')
             flights = [changed if r['id'] == key else r for r in merged['flights']]
             if creating:
                 flights.append(changed)
-            candidate = {**merged, 'flights': flights}
+            candidate = self._with_manual_coverage(source, merged, flights)
             preview_date = data.get('serviceDate')
             if not isinstance(preview_date, str) or preview_date < day:
                 raise ValueError('プレビュー日は適用開始日以降を指定してください。')

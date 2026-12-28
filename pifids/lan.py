@@ -44,6 +44,8 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
     peer_listener=start_listener(Path(store.path).parent,live_cutover)
     from .handover_schedule import HandoverSchedule
     HandoverSchedule(handover,live_cutover).start()
+    from .ror_switch import attach,API,LINK
+    panel=attach(store,security)
     class ManagerHandler(handler(store, upstream, os_clock)):
         def do_GET(self):
             path = urlparse(self.path).path
@@ -57,6 +59,28 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
                                  'text/css' if name.endswith('.css') else 'text/javascript')
             if path.startswith('/static/'):
                 return super().do_GET()
+            if path.startswith('/api/field-manual/'):
+                if self.server.server_address != ('127.0.0.1', 8800) or self.client_address[0] != '127.0.0.1' or self.headers.get('Host') != '127.0.0.1:8800':
+                    return self.send(403, {'error':'Open on the management PC'})
+                key = path.removeprefix('/api/field-manual/')
+                manuals = {'quick-ja': 'Pi-FIDS-Operator-Quick-Guide-ja-v1.5-A4-Landscape-Duplex.pdf', 'quick-en': 'Pi-FIDS-Operator-Quick-Guide-en-v1.5-A4-Landscape-Duplex.pdf', 'user-ja': 'User-ja.pdf', 'user-en': 'User-en.pdf', 'install-ja': 'Install-ja.pdf', 'install-en': 'Install-en.pdf', 'recovery-ja': 'Recovery-ja.pdf', 'recovery-en': 'Recovery-en.pdf'}
+                if key not in manuals:
+                    return self.send(404, {'error':'Unknown manual'})
+                pdf = Path(store.path).parent.parent / 'field-manuals-20261221' / manuals[key]
+                if not pdf.is_file():
+                    return self.send(404, {'error':'Manual unavailable'})
+                body = pdf.read_bytes()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/pdf')
+                self.send_header('X-Content-Type-Options', 'nosniff')
+                self.send_header('X-Frame-Options', 'DENY')
+                self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Content-Disposition', 'inline; filename="'+manuals[key]+'"')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if not security.session(self.headers):
                 if path.startswith('/api/') or path == '/asset':
                     return self.send(401, {'error':'Please sign in on the management PC.'})
@@ -66,9 +90,16 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
                 self.end_headers()
                 return
             identity=security.identity(self.headers)
+            if panel and path==API:
+                if identity['role']!='admin':return self.send(403,{'error':'Administrator access required'})
+                return self.send(200,panel.console_status(self.server.server_address==('127.0.0.1',8800) and self.client_address[0]=='127.0.0.1' and self.headers.get('Host')=='127.0.0.1:8800'))
             if path == '/':
                 html=(ROOT/'templates/manager.html').read_text(encoding='utf-8')
                 html=html.replace('<!-- manager-identity -->',manager_identity_banner(store.path,terminal_source),1)
+                if panel:
+                    from .ror_devices import ARTWORK
+                    attrs = ''.join(f' data-ror-{kind}="{digest}"' for kind, digest in ARTWORK.items())
+                    html = html.replace('<body data-view="manager"', '<body data-view="manager"'+attrs, 1)
                 style='<link rel="stylesheet" href="/static/manager.css">'
                 html=html.replace(style,style+'<link rel="stylesheet" href="/static/seasonal.css">',1)
                 html=html.replace('<h2>便の管理</h2>','<h2>当日便の管理</h2>',1)
@@ -78,6 +109,9 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
                     link = f'<p><a class="outline-link" href="{url}" target="_blank" rel="noopener">表示端末アプリの配布ページを開く</a></p>'
                     html=html.replace(anchor,link+anchor,1)
                 if identity['role'] == 'admin':
+                    if panel:
+                        html=html.replace('/static/remote-support.js"', '/static/remote-support.js?ror=8h"')
+                        html=html.replace('src="/static/switchover.js"', 'src="/static/switchover.js?ror=1223r1" data-ror="true"')
                     anchor = '<div id="seasonalCsvPreview">'
                     html = html.replace(anchor, '<p><a href="/downloads/seasonal-schedule-template.csv">CSVテンプレートをダウンロード / Download CSV template</a></p>' + anchor, 1)
                     html = html.replace('</body>', '<script src="/static/seasonal.js" data-role="admin"></script></body>', 1)
@@ -159,6 +193,16 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
             return super().do_GET()
 
         def do_POST(self):
+            if panel and self.path==LINK:return panel.receive(self)
+            if not panel or self.path in (API,'/api/login','/api/logout','/api/remote-support/start',
+                    '/api/remote-support/end','/api/remote-support/extend','/api/remote-support/reconnect','/api/backups/create'):
+                return self.authorized_post()
+            with panel.writes:
+                if panel.hold() or self.path.startswith(('/api/live-cutover/','/api/cutover-peer/')):
+                    return self.send(409,{'error':'Switch Over: editing paused'})
+                return self.authorized_post()
+
+        def authorized_post(self):
             if self.path=='/api/backups/upload':
                 origin=self.headers.get('Origin')
                 if origin and origin!='http://'+self.headers.get('Host',''):return self.send(403,{'error':'Invalid origin'})
@@ -239,8 +283,30 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
                 if json.loads(body).get('airport') != security.config()['airport']:
                     return self.send(403, {'error':'Airport access denied'})
                 data=json.loads(body)
-                if self.path in ('/api/remote-support/start','/api/remote-support/end'):
-                    if self.path.endswith('/start'):
+                if panel and self.path==API:
+                    if identity['role']!='admin' or self.headers.get('X-ROR-Console')!='1':
+                        return self.send(403,{'error':'Admin console only'})
+                    if self.headers.get('Origin')!='http://'+self.headers.get('Host',''):
+                        return self.send(403,{'error':'Console origin required'})
+                    try:
+                        if data.get('action')=='fence':
+                            if not (self.server.server_address==('127.0.0.1',8800) and self.client_address[0]=='127.0.0.1' and self.headers.get('Host')=='127.0.0.1:8800'):
+                                return self.send(403,{'error':'Local only'})
+                            result=panel.fence_local(data.get('rev'),data.get('code',''),data.get('isolated'),identity['username'])
+                        else:
+                            result=panel.submit(data.get('action'),data.get('rev'),identity['username'],
+                                data.get('sha',''),data.get('isolated',False),data.get('loss',False))
+                    except Exception:return self.send(409,{'error':'Refresh status before retrying'})
+                    with store.as_actor(identity):
+                        store.record_audit('ROR','ror.switch',data['action'],None,{'accepted':True})
+                    return self.send(202,result)
+                if self.path in ('/api/remote-support/start','/api/remote-support/end','/api/remote-support/extend'):
+                    if self.path.endswith('/extend'):
+                        if not origin or set(data)!={'airport','minutes','expected'}:
+                            raise ValueError('Invalid support extension')
+                        result=support.extend(data['minutes'],data['expected'])
+                        safe={'minutes':data['minutes'],'expiresAt':result['expiresAt']}
+                    elif self.path.endswith('/start'):
                         if set(data)!={'airport','profile','minutes'}:raise ValueError('Invalid support request')
                         result=support.start(data['profile'],data['minutes'])
                         safe={'minutes':data['minutes']}
@@ -255,6 +321,13 @@ def manager_handler(store, security, upstream=None, os_clock=None, terminal_secu
                     with store.as_actor(identity):store.record_audit(security.config()['airport'],'remote-support.reconnect','tailscale',None,{'action':'resume-enrolled-node'})
                     return self.send(200,result)
                 with store.as_actor(identity):
+                    if self.path in ('/api/directory/delete-preview', '/api/directory/delete'):
+                        from .directory_delete import process
+                        try:
+                            result = process(store, editor, data, self.path == '/api/directory/delete')
+                        except ValueError as error:
+                            return self.send(400, {'error': str(error)})
+                        return self.send(200, result)
                     if self.path=='/api/cutover-peer/promote':
                         try:result=cutover_peer.request('promote',identity)
                         except Exception:return self.send(503,{'error':'No handover acknowledgement. Check standby status before retrying.'})
@@ -375,7 +448,9 @@ def feed_handler(store, security, download_directory=None):
             if query.get('airport', [''])[0] != airport or query.get('displayId', [''])[0] != display_id:
                 return self.send(403, {'error':'Terminal identity mismatch'})
             try:
-                feed = store.feed(airport, display_id)
+                controller=getattr(store,'ror_switch',None)
+                source=controller.feed_store() if controller else store
+                feed = source.feed(airport, display_id)
                 feed['managerIdentity'] = manager_identity(store.path)
                 if url.path == '/api/feed':
                     self.send(200, feed)
@@ -385,7 +460,7 @@ def feed_handler(store, security, download_directory=None):
                 references = {(feed['control'].get('signage') or {}).get('defaultImage',''), feed['control']['logo'], feed['control']['image'], (feed['control'].get('board') or {}).get('logo','')} | {flight.get('airlineLogo', '') for flight in feed['flights']} | {item.get('logo','') for item in feed.get('airlineNames',{}).values()}
                 if not digest or digest not in references:
                     return self.send(403, {'error':'Image is not part of this published display'})
-                mime, body = store.asset(airport, digest)
+                mime, body = source.asset(airport, digest)
                 self.send(200, body, mime)
             except ValueError as error:
                 self.send(400, {'error':str(error)})

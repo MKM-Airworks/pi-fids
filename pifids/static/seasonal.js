@@ -184,12 +184,18 @@
     form.hidden = false;
     const start = [schedule.effective, schedule.coverage.from].sort()[1];
     form.elements.validFrom.value = form.elements.serviceDate.value = start;
-    form.elements.validTo.value = schedule.coverage.to;
+    form.elements.validTo.value = [start, schedule.coverage.to].sort()[1];
     form.elements.origin.value = document.getElementById('airport').value;
     status.textContent = '';
     preview.replaceChildren();
     form.elements.flightNumber.focus();
   };
+  form.elements.validFrom.addEventListener('change', () => {
+    if (selectedId || !form.elements.validFrom.value) return;
+    const start = form.elements.validFrom.value;
+    if (form.elements.validTo.value < start) form.elements.validTo.value = start;
+    form.elements.serviceDate.value = [schedule.effective, start].sort()[1];
+  });
   form.elements.direction.onchange = () => {
     showGate(form.elements.direction.value);
     const {origin, destination} = form.elements;
@@ -268,10 +274,11 @@
     form.hidden = true;
     try {
       schedule = await request('');
-      add.disabled = schedule.effective > schedule.coverage.to;
+      const manualExtension = document.getElementById('airport').value === 'ROR' && schedule.source === 'CSV';
+      add.disabled = !manualExtension && schedule.effective > schedule.coverage.to;
       renderSchedules();
       form.elements.serviceDate.min = schedule.effective;
-      form.elements.serviceDate.max = schedule.coverage.to;
+      form.elements.serviceDate.max = manualExtension ? '' : schedule.coverage.to;
       if (!form.elements.serviceDate.value || form.elements.serviceDate.value < schedule.effective) {
         form.elements.serviceDate.value = schedule.effective;
       }
