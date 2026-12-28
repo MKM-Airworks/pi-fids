@@ -41,3 +41,9 @@ This Render service is exclusively for MKM internal development, demonstrations 
 ## December 19 shared application
 
 Hosted build `v2-20261219.1` uses the [December field baseline](docs/release-20261219.md). The common editor handles monthly imports, planned gates and date-range removal. Existing hosted seasonal overrides are migrated on first startup. The operator console shows Daily flights and administrators also have Seasonal schedules. The health endpoint reports the release and deployed Git revision.
+
+## December 24 Palau baseline
+
+Hosted release `v2-20261224.1` uses the shared application from MKM-Airworks/pi-fids@72d6bff (PR #9). The ROR Daily horizon is 48 hours. Passenger preview timing continues to follow demo display settings. Includes seasonal Excel and CSV import, directory deletion previews, optional Japanese airline names and landscape board logo fixes.
+
+The Render wrapper keeps the existing demo data and accounts. It denies field manuals, remote support and switchover operations. No site inventory, host keys, private artwork configuration or live airport database is installed. The downloadable generic Windows and Ubuntu kits use the same shared source.

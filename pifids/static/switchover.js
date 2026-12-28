@@ -1,4 +1,155 @@
 (()=>{
+function installRorPanel(){
+ const $=id=>document.getElementById(id);
+ const card=$('switchoverCard');
+ const tr=(ja,en)=>$('managerLanguage').value==='ja'?ja:en;
+ const endpoint='/api/ror-switch';
+ const labels={
+   arm:['故障訓練の準備・01を待機化','Prepare drill · Put 01 on standby'],
+   abort:['訓練を中止して01へ戻す','Cancel drill and restore 01'],
+   simulate:['抜線確認済み・02に引き継ぐ','01 disconnected · Take over on 02'],
+   fence:['隔離中の01を待機化','Place isolated 01 on standby'],
+   recover:['全24台を確認して01へ復帰','Verify all 24 and restore 01'],
+   check:['接続・同期元を確認','Check readiness'],
+   switch:['02へ切り替える','Switch to standby · 02'],
+   continue:['先行端末を確認済み・残りを切替','Pilot verified · Switch remaining displays'],
+   return:['01へ戻す','Return to primary · 01'],
+   emergency:['保存済みデータで引き継ぐ','Take over using the saved snapshot'],
+   retry:['未確認端末を再確認','Retry unconfirmed displays'],
+   cancel:['準備を解除','Release preparation']
+ };
+ const phases={
+   arming:['01の待機化を確認中。抜線禁止','Checking standby role. Keep LAN connected'],
+   armed:['01待機化済み。訓練責任者の指示を待ってください','01 on standby. Wait for the drill lead'],
+   recovering:['01へ復帰中。両機のLANを維持','Restoring 01. Keep both connected'],
+   unlocking:['編集再開を確認中','Checking edit access'],
+   idle:['通常運用','Normal operation'],preparing:['同期・編集停止中','Preparing snapshot'],
+   outbound:['02へ切替中','Switching to 02'],pilot:['先行端末の表示を確認してください','Check the pilot on site'],
+   active:['02で配信中','Serving from 02'],returning:['01へ復帰中','Returning to 01'],
+   emergency:['故障時の引き継ぎ・01は隔離を維持','Emergency takeover · Keep 01 isolated'],
+   unreachable:['02に接続できません。02で状態を確認してください。','Cannot reach 02. Check its console.']
+ };
+ const prompts={
+   arm:['訓練用。両機のLANを接続したまま、編集を停止し01を待機系にします。','Drill only. Keep both connected. Pause edits and demote 01?'],
+   abort:['両機のLAN接続を確認しましたか？','Are both LAN cables connected?'],
+   simulate:['01のLAN抜線と、全24台の切替を確認してください。','Confirm 01 is physically disconnected and move all 24 displays?'],
+   fence:['01のLANを抜いたまま待機化しますか？','Is 01 physically isolated and ready to enter standby?'],
+   recover:['01は待機系で再接続済みですか？ 全台確認後に編集を再開します。','Is 01 reconnected on standby? Resume edits after all displays pass.'],
+   switch:['両機の編集を停止し、最新データを02に取得します。02を主系にして、まず応答のある先行端末1台の配信と時刻同期だけを02へ切り替えます。','Pause editing on both PCs, fetch current data, promote 02 and move one responding pilot only (feed and time).'],
+   continue:['先行端末の表示は正常ですか？ 残りの応答端末を順次02へ切り替えます。','Is the pilot displaying correctly? Move the other responding displays to 02 in batches.'],
+   return:['01に主系を戻し、応答端末の配信元と時刻同期を確認してから編集を再開します。','Restore 01 and verify feed and time on responding displays before enabling edits.'],
+   emergency:['01は物理的に隔離済みですか？ 保存済みの内容で配信します。未対応端末は現地復旧が必要です。','Is 01 physically isolated? Serve the saved data. Older displays require on-site recovery.'],
+   retry:['未切替の端末にもう一度切替を要求します。','Request takeover for remaining displays.'],
+   cancel:['準備を解除して編集を再開します。','Cancel preparation and release editing.']
+ };
+ let state,waiting=false,timer,seq=0;
+ function node(tag,txt,parent=card){
+   const n=document.createElement(tag);n.textContent=txt;parent.append(n);return n;
+ }
+ function button(parent,label,fn,disabled=false){
+   const b=node('button',label,parent);b.type='button';b.disabled=disabled;b.onclick=fn;return b;
+ }
+ async function call(payload){
+   const response=await fetch(endpoint,payload?{method:'POST',headers:{'Content-Type':'application/json','X-ROR-Console':'1'},body:JSON.stringify({airport:'ROR',...payload})}:{cache:'no-store'});
+   if(!response.ok)throw Error();
+   return response.json();
+ }
+ async function execute(action){
+   if(waiting||state.busy)return;
+   if(prompts[action]&&!confirm(tr(...prompts[action])+(action==='continue'?'  '+state.pilotId:'')+(['switch','continue','return'].includes(action)?tr(' 無応答の端末は除外します。',' Nonresponding displays will be skipped.') : '')))return;
+   const payload={action,rev:state.rev};
+   if(action==='fence'){
+     const code=prompt(tr('02の復帰コード','Recovery code from 02'));
+     if(!code)return;
+     Object.assign(payload,{isolated:true,code});
+   }
+   if(action==='simulate'){
+     if(!confirm(tr('保存後の変更は含まれません。続行しますか？','Changes after the snapshot are excluded. Proceed?')))return;
+     Object.assign(payload,{isolated:true,loss:true,sha:state.exercise});
+   }
+   if(action==='emergency')Object.assign(payload,{sha:state.snapshot,isolated:true,loss:true});
+   waiting=true;seq++;clearTimeout(timer);
+   card.querySelectorAll('button').forEach(b=>b.disabled=true);
+   let failed=false;
+   try{await call(payload)}catch{failed=true}
+   waiting=false;await refresh();
+   if(failed)node('p',tr('受付未確認。再実行の前に状態を更新してください。','Not acknowledged. Refresh before retrying.'));
+ }
+ function render(s){
+   state=s;card.hidden=false;card.replaceChildren();
+   node('h3','ROR  ·  Switch Over');
+   const ready=s.phase==='emergency'&&s.step==='complete'&&!s.busy&&!s.error;
+   const p=node('p',ready&&s.drill?tr('訓練で02に引継ぎ済み。01の待機状態を確認後に再接続','Drill takeover complete. Verify 01 standby before reconnecting'):tr(...(phases[s.phase]||phases.unreachable)));
+   p.setAttribute('role','status');
+   if(s.number)node('p','ROR-FIDS-'+s.number+'  ·  '+s.local);
+   if(s.phase!=='unreachable'){
+     if(['idle','pilot','active','outbound'].includes(s.phase))node('p',tr('計画試験中は両機で編集・公開を停止します。先行端末の表示確認後、残りの端末へ進みます。','Edits and publication pause during the test. Verify the pilot before moving the other displays.'));
+     node('p',tr('通常切替では無応答の端末を除外します。Spareは個別切替です。','Normal switch excludes nonresponding displays. Switch the spare separately.'));
+     if(s.pilotId&&s.phase!=='emergency')node('strong',tr('先行端末  ','Pilot  ')+s.pilotId);
+     if(s.skipped?.length){
+       const alert=node('p',tr('無応答・未確認  ','No response · Unverified  ')+s.skipped.join(', ')+tr(' ／ 復旧後に配信元と時刻同期を確認してください。',' · Verify feed and time after recovery.'));
+       alert.setAttribute('role','alert');alert.style.fontWeight='bold';
+     }
+     if(s.busy||s.action){
+       const count=s.total?'  ·  '+(s.done||[]).length+' / '+s.total:'';
+       node('p',(s.busy?'… ':'')+(labels[s.action]?tr(...labels[s.action]):'')+'  ·  '+(s.step||'')+count);
+       if(s.total){const bar=node('progress','');bar.max=s.total;bar.value=(s.done||[]).length;}
+     }
+     if(s.failed?.length)node('p',tr('要確認  ','Check  ')+s.failed.join(', '));
+     if(s.error)node('strong',tr('未完了。状態と端末を確認してください。','Incomplete. Check status and displays. ')+s.error);
+     if(!s.busy&&['outbound','returning','preparing'].includes(s.phase))
+       node('p',tr('処理停止。下の復帰操作を行ってください。','Stopped. Use the recovery action below.'));
+   }
+   const row=node('div','');row.style.cssText='display:flex;flex-wrap:wrap;gap:10px;margin:12px 0';
+   button(row,tr('状態を更新','Refresh status'),refresh);
+   const actions={idle:['check','switch'],preparing:['cancel'],pilot:['continue','return'],outbound:['return'],returning:['return'],active:['return'],emergency:s.number==='02'&&!ready?['retry']:[]};
+   for(const a of actions[s.phase]||[])button(row,tr(...labels[a]),()=>execute(a),s.busy);
+   if(s.number==='01'&&s.phase==='unreachable'){
+     if(s.localPhase==='standby'&&s.local==='standby')node('strong',tr('01は待機中。復帰担当者の指示まで隔離を維持','01 on standby. Stay isolated until cleared.'));
+     if(['idle','locked'].includes(s.localPhase))button(row,tr(...labels.fence),()=>execute('fence'));
+   }
+   if(s.number==='02'&&!s.busy){
+     if(s.pair)node('p',tr('隔離中の01用復帰コード（10分以内） ','Recovery code for isolated 01 (10 min) ')+s.pair);
+     const extra={arming:['abort'],armed:['abort','simulate'],emergency:['recover'],recovering:['recover'],unlocking:['recover']};
+     for(const a of extra[s.phase]||[])button(row,tr(...labels[a]),()=>execute(a));
+   }
+   if(s.number==='02'&&s.phase==='idle'){
+     const drill=node('details','');
+     node('summary',tr('計画停機訓練専用','Scheduled failure drill only'),drill);
+     button(drill,tr(...labels.arm),()=>execute('arm'),s.busy||s.emergencyReady?.length!==24);
+     node('p',tr('検証済みの保存日時（パラオ） ','Verified snapshot (Palau) ')+(s.saved?new Date(s.saved).toLocaleString('sv-SE',{timeZone:'Pacific/Palau'}):'—'));
+     for(const [path,ja,en] of [['fetch','01から取得・検証','Fetch and verify from 01'],['prepare','保存データを再検証','Verify saved data']]){
+       button(row,tr(ja,en),async()=>{
+         if(waiting)return;waiting=true;seq++;clearTimeout(timer);
+         card.querySelectorAll('button').forEach(b=>b.disabled=true);
+         let ok=false;
+         try{ok=(await fetch('/api/handover/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:'{"airport":"ROR"}'})).ok}finally{waiting=false;await refresh();node('p',ok?tr('検証済み','Verified'):tr('取得・検証失敗','Verification failed'))}
+       },s.busy);
+     }
+     const details=node('details','');
+     node('summary',tr('01が故障した場合のみ','Only if 01 has failed'),details);
+     node('p',tr('旧版DVCは01停止後に自動で移れません。復帰には保守担当者の作業が必要です。','Legacy displays cannot move automatically after 01 goes offline. Maintenance is required for recovery.'),details);
+     const ready=s.emergencyReady?.length||0;
+     node('p',tr('01停止時の切替に対応した端末 ','Offline takeover support ')+ready+' / 24',details);
+     if(ready!==24)node('strong',tr('全台の更新後に「接続・同期元を確認」を実行してください。','Update all displays and run Check readiness first.'),details);
+     const checks=[tr('01の電源断またはLAN切離しを確認','01 is powered off or physically disconnected'),tr('保存後の変更は含まれない場合があります','I accept that later changes may be missing')].map(t=>{
+       const l=node('label','',details);const c=node('input','',l);c.type='checkbox';l.append(t);return c;
+     });
+     const b=button(details,tr(...labels.emergency),()=>execute('emergency'),true);
+     for(const c of checks)c.onchange=()=>{b.disabled=ready!==24||s.busy||!s.snapshot||!checks.every(x=>x.checked)};
+   }
+ }
+ async function refresh(){
+   if(waiting||location.hash!=='#backupPanel')return;
+   const q=++seq;clearTimeout(timer);
+   try{const s=await call();if(q!==seq)return;render(s);if(s.busy)timer=setTimeout(refresh,3500)}
+   catch{if(q===seq)render({phase:'unreachable'})}
+ }
+ for(const name of ['hashchange','managerlanguagechange','managersessionchange'])window.addEventListener(name,refresh);
+ refresh();
+}
+
+ if(document.currentScript?.dataset.ror==='true'){installRorPanel();return}
  if(document.body.dataset.view!=='manager')return;
  const el=id=>document.getElementById(id),t=(ja,en)=>el('managerLanguage').value==='ja'?ja:en;
  const steps=[['接続先と空き容量を確認','Check target and free space'],['一貫したデータを保存','Save a consistent snapshot'],['試験先へ復元','Restore the isolated target'],['復元データを検証','Verify restored data'],['試験用端末へ配信','Deliver to the test receiver'],['便・画像の受信を確認','Verify received flights and images']];

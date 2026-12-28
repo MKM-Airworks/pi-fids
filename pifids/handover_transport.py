@@ -14,7 +14,11 @@ from .security import write_private
 def settings(directory):
     config=json.loads((Path(directory)/'handover-source.json').read_text())
     ipaddress.ip_address(config['host'])
-    if config['username']!='mkmadmin' or config['sourceHost']!='ROR-FIDS-02':
+    from .ror_devices import IPS, SSH_USER
+    if SSH_USER:
+        if config['host']!=IPS['01'] or config['sourceHost']!='ROR-FIDS-01' or config['username']!=SSH_USER:
+            raise ValueError('Unsupported source identity')
+    elif config['username']!='mkmadmin' or config['sourceHost']!='ROR-FIDS-02':
         raise ValueError('Unsupported source identity')
     if config.get('transport')=='http-backup-v1':return config
     for field in ('sshExecutable','identityFile','knownHostsFile'):

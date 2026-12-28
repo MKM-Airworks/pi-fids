@@ -88,14 +88,14 @@ def build(*, start_daily=False):
 
         def do_GET(self):
             path = urlsplit(self.path).path
-            if path.startswith(('/api/switchover', '/api/handover', '/api/live-cutover', '/api/cutover-peer', '/api/pair-worker-check', '/api/remote-support')):
+            if path.startswith(('/api/ror-switch', '/api/field-manual', '/api/switchover', '/api/handover', '/api/live-cutover', '/api/cutover-peer', '/api/pair-worker-check', '/api/remote-support')):
                 return self.send(403, {'error':'Unavailable in the Render demo'})
             if serve_display_download(self, path, packages):
                 return
             if path == '/api/demo-seasonal':
                 self.path = '/api/seasonal'
             if path == '/healthz':
-                return self.send(200, {'ok':True, 'release':'v2-20261219.1', 'revision':os.environ.get('RENDER_GIT_COMMIT','local')})
+                return self.send(200, {'ok':True, 'release':'v2-20261224.1', 'revision':os.environ.get('RENDER_GIT_COMMIT','local')})
             if path in ('/api/feed','/asset') and self.headers.get('Authorization') is not None:
                 return terminal.do_GET(self)
             if path == '/demo' and security.session(self.headers):
@@ -105,7 +105,7 @@ def build(*, start_daily=False):
             return super().do_GET()
 
         def do_POST(self):
-            if self.path.startswith(('/api/switchover', '/api/handover', '/api/live-cutover', '/api/cutover-peer', '/api/pair-worker-check', '/api/remote-support')):
+            if self.path.startswith(('/api/ror-switch', '/api/field-manual', '/api/switchover', '/api/handover', '/api/live-cutover', '/api/cutover-peer', '/api/pair-worker-check', '/api/remote-support')):
                 return self.send(403, {'error':'Unavailable in the Render demo'})
             if self.headers.get('Origin') != origin:
                 return self.send(403, {'error':'Invalid origin'})

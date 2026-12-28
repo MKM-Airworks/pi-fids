@@ -54,8 +54,11 @@ class TestDemo(unittest.TestCase):
                 code,_,cookie=req('/api/login',dict(username='demo-admin',password=env['DEMO_ADMIN_PASSWORD']))
                 self.assertEqual(code,200);self.assertIn('Secure',cookie)
                 auth={'Cookie':cookie.split(';')[0]}
-                for endpoint in ('remote-support/reconnect','live-cutover/promote','handover/fetch','cutover-peer/promote','switchover/start','pair-worker-check'):
+                for endpoint in ('ror-switch','ror-switch/peer','remote-support/extend','remote-support/reconnect','live-cutover/promote','handover/fetch','cutover-peer/promote','switchover/start','pair-worker-check'):
                     self.assertEqual(req('/api/'+endpoint,{},**auth)[0],403)
+                for blocked in ('/api/ror-switch','/api/field-manual/quick-en','/api/remote-support'):
+                    self.assertEqual(req(blocked,**auth)[0],403)
+                self.assertEqual(json.loads(req('/healthz')[1])['release'],'v2-20261224.1')
                 html=req('/',**auth)[1]
                 self.assertEqual(req('/api/pair-worker-check', **auth)[0],403)
                 self.assertNotIn(b'/static/switchover.js',html)

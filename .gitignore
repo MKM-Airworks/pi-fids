@@ -4,3 +4,7 @@ __pycache__/
 *.sqlite*
 connection.json
 /dist/
+
+ror-inventory.json
+ror_known_hosts
+ror-panel-key.json

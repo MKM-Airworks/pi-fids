@@ -120,7 +120,7 @@ body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.di
 body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board td[data-column=remark]{font-size:.72em}
 .ror-flight-identity{display:flex;align-items:center;justify-content:space-between;gap:.5em;width:100%;min-width:0}
 .ror-flight-code{flex:none;text-align:left}.ror-flight-number{min-width:0;text-align:right;overflow:hidden;text-overflow:ellipsis}
-body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board td.airline-logo-cell{padding:0 .3vw!important;background:#fff;position:relative;overflow:hidden}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .flight-board td.airline-logo-cell{padding:0 .3vw!important;background:#fff}
 body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .airline-logo-cell .flight-logo{height:9vh;max-height:9vh;object-fit:contain}
 body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) #displayFooter{
  flex:0 0 9vh;position:relative;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto;
@@ -164,9 +164,13 @@ body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.di
 /* Fill the existing cells without changing row height or source artwork. */
 body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .airline-logo-cell:has(.flight-logo[data-airline=CI]),
 body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .airline-logo-cell:has(.flight-logo[data-airline=QF]){position:relative;overflow:hidden}
-body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .airline-logo-cell .flight-logo[data-airline=QF]{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain}
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .airline-logo-cell .flight-logo[data-airline=QF]{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain;background-color:#e00000}
 body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .airline-logo-cell .flight-logo[data-airline=CI]{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:120%;max-width:none;height:auto;max-height:none;object-fit:contain}
 
 /* Other supplied logos use the full existing cell; keep NH and BC sizing intact. */
 body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .airline-logo-cell:has(.flight-logo:is([data-airline=UA],[data-airline=PR],[data-airline=HB],[data-airline=HX],[data-airline=JL],[data-airline=KR],[data-airline=ON])){position:relative;overflow:hidden}
 body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .airline-logo-cell .flight-logo:is([data-airline=UA],[data-airline=PR],[data-airline=HB],[data-airline=HX],[data-airline=JL],[data-airline=KR],[data-airline=ON]){position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain}
+
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .airline-logo-cell .flight-logo[data-airline=PR]{object-fit:cover}
+
+body[data-airport=ROR][data-mode=board]:not([data-orientation=portrait]):not(.display-setup) .airline-logo-cell .flight-logo[data-airline=HX]{object-fit:cover}
